@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\Publication;
+use App\Observers\PublicationObserver;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \App\Models\Publication::observe(\App\Observers\PublicationObserver::class);
+        Publication::observe(PublicationObserver::class);
+
+        Livewire::setScriptRoute(
+            fn ($handle) => Route::get('/livewire-assets/livewire.js', $handle),
+        );
     }
 }

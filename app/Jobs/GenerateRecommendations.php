@@ -75,6 +75,8 @@ class GenerateRecommendations implements ShouldQueue
 
         // Jika tidak ada kandidat sama sekali, berhenti.
         if ($others->isEmpty()) {
+            Recommendation::where('publication_id', $target->id)->delete();
+
             return;
         }
 

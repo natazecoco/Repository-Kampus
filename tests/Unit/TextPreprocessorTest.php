@@ -23,14 +23,17 @@ class TextPreprocessorTest extends TestCase
 
     public function test_topic_dictionary_alias_is_applied_before_stemming()
     {
-        // Insert mapping ai -> artificial intelligence
-        TopicDictionary::create(['keyword' => 'ai', 'target_topic' => 'artificial intelligence']);
+        // Insert mapping ai -> kecerdasan-buatan
+        TopicDictionary::create([
+            'keyword' => 'ai',
+            'target_topic' => 'kecerdasan-buatan',
+        ]);
 
         $tp = new TextPreprocessor();
 
         $input = 'AI dan sistem';
         $out = $tp->process($input);
 
-        $this->assertStringContainsString('artificial intelligence', $out);
+        $this->assertStringContainsString('kecerdasan-buatan', $out);
     }
 }

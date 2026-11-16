@@ -109,6 +109,27 @@ class ExampleTest extends TestCase
         $this->assertTrue($admin->canAccessPanel(app('filament')->getPanel('admin')));
     }
 
+    public function test_admin_login_loads_livewire_without_corrupting_its_javascript_response(): void
+    {
+        $loginPage = $this->get('/admin/login');
+
+        $loginPage->assertOk()
+            ->assertSee('wire:submit="authenticate"', false)
+            ->assertSee('x-bind:type="isPasswordRevealed ? \'text\' : \'password\'"', false)
+            ->assertSee('/livewire-assets/livewire.js', false);
+
+        $livewireScript = $this->get('/livewire-assets/livewire.js');
+
+        $livewireScript->assertOk();
+
+        ob_start();
+        $livewireScript->baseResponse->sendContent();
+        $scriptContent = ob_get_clean();
+
+        $this->assertStringStartsWith('(() =>', $scriptContent);
+        $this->assertStringEndsWith("*/\n", $scriptContent);
+    }
+
     public function test_authenticated_user_can_view_their_bookmarks_page(): void
     {
         $user = User::factory()->create(['role' => 'student']);

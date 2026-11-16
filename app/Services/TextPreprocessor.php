@@ -20,8 +20,13 @@ class TextPreprocessor
         $stopWordFactory = new StopWordRemoverFactory();
         $this->stopword = $stopWordFactory->createStopWordRemover();
 
-        // Load technical whitelist from config (normalize to lowercase)
-        $this->whitelist = collect(config('technical_whitelist.terms', []))->map(fn($t) => mb_strtolower($t))->sortByDesc(fn($t) => mb_strlen($t))->values()->all();
+        // Memuat whitelist dan menyeragamkan huruf serta spasi.
+        $this->whitelist = collect(config('technical_whitelist.terms', []))
+            ->map(fn ($term) => mb_strtolower(trim($term)))
+            ->sortByDesc(fn ($term) => mb_strlen($term))
+            ->values()
+            ->all();
+
         $this->topicDictionaryCache = null;
     }
 
@@ -30,81 +35,142 @@ class TextPreprocessor
      */
     public function process(?string $text): string
     {
+        return $this->processText($text, true, true);
+    }
+
+    /**
+     * Menormalkan teks untuk pencocokan topik tanpa
+     * memetakan alias ke target dan tanpa mencatat istilah baru.
+     */
+    public function processForTopicMatching(?string $text): string
+    {
+        return $this->processText($text, false, false);
+    }
+
+    private function processText(
+        ?string $text,
+        bool $applyTopicDictionary,
+        bool $logUnknownTerms
+    ): string {
         if (blank($text)) {
             return '';
         }
-        // 1. Case folding (Unicode Safe)
+
+        // 1. Case folding.
         $cleaned = mb_strtolower(trim($text));
 
-        // 2. Protect multi-word whitelist phrases by joining with a placeholder
-        // e.g. "machine learning" -> "machine___learning" so downstream cleaning keeps them intact
-        foreach ($this->whitelist as $phrase) {
-            if (mb_strpos($phrase, ' ') !== false) {
-                $placeholder = str_replace(' ', '___', $phrase);
-                $pattern = '/\b' . preg_quote($phrase, '/') . '\b/u';
-                $cleaned = preg_replace($pattern, $placeholder, $cleaned);
-            }
-        }
-        
-        // 2. Hapus tanda baca/simbol (kecuali placeholder underscore), ganti dengan spasi.
-        $cleaned = preg_replace('/[^\p{L}\p{N}\s_]/u', ' ', $cleaned);
-        
-        // 3. Normalisasi spasi ganda menjadi satu spasi saja
+        // 2. Normalisasi tanda hubung di antara huruf atau angka.
+        // Contoh: content-based menjadi content based.
+        $cleaned = preg_replace(
+            '/(?<=[\p{L}\p{N}])\p{Pd}(?=[\p{L}\p{N}])/u',
+            ' ',
+            $cleaned
+        );
+
+        // 3. Menghapus tanda baca dan simbol lainnya.
+        // Karakter underscore dipertahankan untuk placeholder.
+        $cleaned = preg_replace(
+            '/[^\p{L}\p{N}\s_]/u',
+            ' ',
+            $cleaned
+        );
+
+        // 4. Menyeragamkan spasi.
         $cleaned = preg_replace('/\s+/u', ' ', $cleaned);
         $cleaned = trim($cleaned);
-        
-        // 4. Hapus stopword (kata hubung)
+
+        // 5. Melindungi seluruh istilah whitelist.
+        // Perlindungan dilakukan sebelum stopword removal dan stemming.
+        $protectedTerms = [];
+
+        foreach ($this->whitelist as $index => $term) {
+            $placeholder = "__whitelist_{$index}__";
+
+            // Batas kata agar istilah tidak cocok sebagai bagian kata lain.
+            $pattern = '/(?<![\p{L}\p{N}_])'
+                . preg_quote($term, '/')
+                . '(?![\p{L}\p{N}_])/u';
+
+            $cleaned = preg_replace($pattern, $placeholder, $cleaned);
+
+            $protectedTerms[$placeholder] = $term;
+        }
+
+        // 6. Menghapus stopword.
+        // Istilah whitelist tetap aman karena sudah diganti placeholder.
         $cleaned = $this->stopword->remove($cleaned);
 
-        // 5. Optimasi: Hentikan jika teks menjadi kosong setelah stopword dihapus
         if ($cleaned === '') {
             return '';
         }
 
-        // 6. Tokenize dan lakukan alias-first lookup, whitelist-protection, dan stemming selektif
-        $tokens = preg_split('/\s+/u', $cleaned, -1, PREG_SPLIT_NO_EMPTY);
+        // 7. Tokenisasi.
+        $tokens = preg_split(
+            '/\s+/u',
+            $cleaned,
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
 
         $processed = [];
 
         foreach ($tokens as $token) {
-            // restore whitelist placeholders back to multi-word phrase
-            if (mb_strpos($token, '___') !== false) {
-                $restored = str_replace('___', ' ', $token);
-                $processed[] = $restored;
+
+            // 8. Mengembalikan istilah whitelist.
+            if (isset($protectedTerms[$token])) {
+                $protectedTerm = $protectedTerms[$token];
+
+                // Alias whitelist satu kata tetap dapat dipetakan
+                // ke target kanonis melalui TopicDictionary.
+                // Whitelist berbentuk frasa tetap dipertahankan.
+                $mapping = (
+                    $applyTopicDictionary
+                    && !str_contains($protectedTerm, ' ')
+                )
+                    ? $this->lookupTopicDictionary($protectedTerm)
+                    : null;
+
+                $processed[] = $mapping ?? $protectedTerm;
+
                 continue;
             }
 
-            // skip short tokens and numeric tokens
-            if (preg_match('/^\d+$/u', $token) || mb_strlen($token) <= 1) {
+            // Melewati token angka dan token sangat pendek.
+            if (
+                preg_match('/^\d+$/u', $token)
+                || mb_strlen($token) <= 1
+            ) {
                 $processed[] = $token;
                 continue;
             }
 
-            // 1) Alias-first: check topic dictionary (cached)
-            $mapping = $this->lookupTopicDictionary($token);
+            // 9. Alias-first lookup melalui TopicDictionary.
+            $mapping = $applyTopicDictionary
+                ? $this->lookupTopicDictionary($token)
+                : null;
+
             if ($mapping) {
                 $processed[] = $mapping;
                 continue;
             }
 
-            // 2) Whitelist exact token (single-word in whitelist)
-            if (in_array($token, $this->whitelist, true)) {
-                $processed[] = $token;
-                continue;
-            }
-
-            // 3) Protect technical tokens: if contains digits or punctuation-like chars, skip stemming
+            // 10. Melindungi token teknis yang mengandung angka
+            // atau karakter khusus yang masih tersisa.
             if (preg_match('/[0-9]|[^a-z0-9_]/u', $token)) {
                 $processed[] = $token;
                 continue;
             }
 
-            // 4) Apply stemming for remaining tokens
+            // 11. Stemming untuk token biasa.
             $stemmed = $this->stemmer->stem($token);
             $processed[] = $stemmed;
 
-            // 5) Log unknown tokens (for curation) when token wasn't mapped and looks like a content word
-            if (! $mapping && mb_strlen($token) > 3) {
+            // 12. Mencatat istilah yang belum dikenali.
+            if (
+                $logUnknownTerms
+                && ! $mapping
+                && mb_strlen($token) > 3
+            ) {
                 $this->logUnknownTerm($token);
             }
         }
@@ -115,9 +181,15 @@ class TextPreprocessor
     private function lookupTopicDictionary(string $keyword): ?string
     {
         if ($this->topicDictionaryCache === null) {
-            $this->topicDictionaryCache = cache()->rememberForever('topic_dictionary_mappings', function () {
-                return \App\Models\TopicDictionary::query()->pluck('target_topic', 'keyword')->map(fn($t) => mb_strtolower($t))->toArray();
-            });
+            $this->topicDictionaryCache = cache()->rememberForever(
+                'topic_dictionary_keyword_to_topic',
+                function () {
+                    return \App\Models\TopicDictionary::query()
+                        ->pluck('target_topic', 'keyword')
+                        ->map(fn ($target) => mb_strtolower($target))
+                        ->toArray();
+                }
+            );
         }
 
         $keyword = mb_strtolower($keyword);
@@ -129,11 +201,17 @@ class TextPreprocessor
     {
         try {
             $path = storage_path('logs/unknown_terms.log');
-            $line = '[' . now()->toDateTimeString() . '] ' . $token . PHP_EOL;
-            // Use FILE_APPEND to keep history, suppress errors to avoid breaking pipeline
-            @file_put_contents($path, $line, FILE_APPEND | LOCK_EX);
+
+            $line = '[' . now()->toDateTimeString() . '] '
+                . $token . PHP_EOL;
+
+            file_put_contents(
+                $path,
+                $line,
+                FILE_APPEND | LOCK_EX
+            );
         } catch (\Throwable $e) {
-            // swallow
+            // Kegagalan pencatatan tidak boleh menghentikan preprocessing.
         }
     }
 }

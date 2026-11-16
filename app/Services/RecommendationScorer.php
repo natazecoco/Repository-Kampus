@@ -101,7 +101,11 @@ class RecommendationScorer
             $normTarget = sqrt($normTarget);
             $normCandidate = sqrt($normCandidate);
 
-            $textSimilarity = ($normTarget * $normCandidate === 0) ? 0 : $dotProduct / ($normTarget * $normCandidate);
+            $denominator = $normTarget * $normCandidate;
+
+            $textSimilarity = $denominator <= 0.0
+                ? 0.0
+                : $dotProduct / $denominator;
             
             // Hitung Knowledge Overlap menggunakan context yang sudah di-expand
             $candidateTopicIds = $candidate->topics()->pluck('topics.id')->all();
