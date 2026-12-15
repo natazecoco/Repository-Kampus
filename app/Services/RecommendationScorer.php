@@ -4,11 +4,16 @@ namespace App\Services;
 
 use App\Models\Publication;
 use App\Models\Topic;
-use App\Models\User;
-use App\Services\TextPreprocessor;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class RecommendationScorer
 {
+    private const CANDIDATE_CHUNK_SIZE = 200;
+
+    public const VERSION = 'tfidf-global-idf-cosine-v1';
+
     private TextPreprocessor $preprocessor;
 
     public function __construct(TextPreprocessor $preprocessor)
@@ -17,134 +22,101 @@ class RecommendationScorer
     }
 
     /**
-     * Menghitung skor kemiripan kandidat publikasi terhadap target.
-     * Mengembalikan array terstruktur yang memuat skor teks dan irisan taksonomi.
+     * Menghitung kemiripan konten kandidat publikasi terhadap target.
+     * Skor utama hanya menggunakan TF-IDF dan Cosine Similarity.
+     * Knowledge Overlap dikembalikan sebagai informasi pendukung.
      */
-    public function scoreCandidates(Publication $target, iterable $candidates, ?User $user = null): array
+    public function scoreCandidates(Publication $target, iterable $candidates, ?int $limit = null): array
     {
-        $candidateCollection = collect($candidates)->filter(fn ($candidate) => $candidate instanceof Publication && $candidate->id !== $target->id);
-
-        if ($candidateCollection->isEmpty()) {
+        if ($limit !== null && $limit < 1) {
             return [];
         }
 
-        $documents = collect();
-        
-        $documents->put($target->id, $this->prepareText($target));
+        $candidateChunks = $this->candidateChunks($candidates, $target->getKey());
+        $candidateChunks->rewind();
 
-        foreach ($candidateCollection as $candidate) {
-            $documents->put($candidate->id, $this->prepareText($candidate));
+        if (! $candidateChunks->valid()) {
+            return [];
         }
 
-        $df = [];
-        $tf = [];
-        $documentIds = $documents->keys()->all();
-        $N = count($documentIds);
+        [$tf, $idf] = $this->getGlobalCorpusVectors();
+        $targetVector = $this->buildDocumentVector($target, $idf);
+        $tfidf = $tf;
+        $targetVector = $tfidf[$target->id] ?? $targetVector;
 
-        foreach ($documents as $documentId => $text) {
-            $words = array_filter(explode(' ', $text));
-            $totalWords = count($words);
+        $targetContext = $this->topicContextsForPublications(collect([$target]))[$target->id] ?? [];
+        $normTarget = 0;
 
-            if ($totalWords === 0) {
-                continue;
-            }
-
-            $wordCounts = array_count_values($words);
-            $tf[$documentId] = [];
-            $uniqueWords = array_unique($words);
-
-            foreach ($uniqueWords as $word) {
-                $tf[$documentId][$word] = $wordCounts[$word] / $totalWords;
-                $df[$word] = ($df[$word] ?? 0) + 1;
-            }
+        foreach ($targetVector as $targetValue) {
+            $normTarget += pow($targetValue, 2);
         }
 
-        $idf = [];
-        foreach ($df as $word => $count) {
-            $idf[$word] = log($N / $count);
-        }
+        $normTarget = sqrt($normTarget);
 
-        $tfidf = [];
-        foreach ($tf as $documentId => $wordFreqs) {
-            foreach ($wordFreqs as $word => $value) {
-                $tfidf[$documentId][$word] = $value * ($idf[$word] ?? 0);
-            }
-        }
-
-        $targetVector = $tfidf[$target->id] ?? [];
         $scores = [];
 
-        // Preload topik target dan konteksnya untuk menghindari query berulang
-        $targetTopicIds = $target->topics()->pluck('topics.id')->all();
-        $targetContext = $this->expandTopicContextIds($targetTopicIds);
+        foreach ($candidateChunks as $candidateCollection) {
+            $topicContexts = $this->topicContextsForPublications($candidateCollection);
 
-        // Batas maksimal skor rasio
-        // textSimilarity (maks 1.0) + knowledgeBonus (maks ~0.55) + userPreferenceBonus (maks ~0.54) = ~2.09
-        $maxPossibleScore = 1.0 + 0.55 + ($user ? 0.54 : 0.0);
+            foreach ($candidateCollection as $candidate) {
+                $candidateVector = $tfidf[$candidate->id] ?? $this->buildDocumentVector($candidate, $idf);
 
-        foreach ($candidateCollection as $candidate) {
-            $candidateVector = $tfidf[$candidate->id] ?? [];
-            $dotProduct = 0;
-            $normTarget = 0;
-            $normCandidate = 0;
+                $dotProduct = 0;
+                $normCandidate = 0;
 
-            $allWords = array_unique(array_merge(array_keys($targetVector), array_keys($candidateVector)));
-            foreach ($allWords as $word) {
-                $targetValue = $targetVector[$word] ?? 0;
-                $candidateValue = $candidateVector[$word] ?? 0;
+                foreach ($targetVector as $word => $targetValue) {
+                    $candidateValue = $candidateVector[$word] ?? 0;
+                    $dotProduct += $targetValue * $candidateValue;
+                    $normCandidate += pow($candidateValue, 2);
+                }
 
-                $dotProduct += $targetValue * $candidateValue;
-                $normTarget += pow($targetValue, 2);
-                $normCandidate += pow($candidateValue, 2);
+                foreach ($candidateVector as $word => $candidateValue) {
+                    if (! isset($targetVector[$word])) {
+                        $normCandidate += pow($candidateValue, 2);
+                    }
+                }
+
+                $normCandidate = sqrt($normCandidate);
+
+                $denominator = $normTarget * $normCandidate;
+
+                $textSimilarity = $denominator <= 0.0
+                    ? 0.0
+                    : $dotProduct / $denominator;
+
+                // Knowledge Overlap hanya menjadi informasi pendukung.
+                $candidateContext = $topicContexts[$candidate->id] ?? [];
+
+                $knowledgeOverlap = count(
+                    array_intersect($targetContext, $candidateContext)
+                );
+
+                // Skor rekomendasi utama hanya berdasarkan Cosine Similarity.
+                $finalScore = min(1.0, max(0.0, $textSimilarity));
+
+                $scores[] = [
+                    'publication' => $candidate,
+                    'score' => round($finalScore, 4),
+                    'text_similarity' => round($textSimilarity, 4),
+                    'knowledge_overlap' => $knowledgeOverlap,
+                ];
             }
 
-            $normTarget = sqrt($normTarget);
-            $normCandidate = sqrt($normCandidate);
-
-            $denominator = $normTarget * $normCandidate;
-
-            $textSimilarity = $denominator <= 0.0
-                ? 0.0
-                : $dotProduct / $denominator;
-            
-            // Hitung Knowledge Overlap menggunakan context yang sudah di-expand
-            $candidateTopicIds = $candidate->topics()->pluck('topics.id')->all();
-            $candidateContext = $this->expandTopicContextIds($candidateTopicIds);
-            $knowledgeOverlap = count(array_intersect($targetContext, $candidateContext));
-            
-            $knowledgeBonus = 0;
-            if ($knowledgeOverlap > 0) {
-                $knowledgeBonus = 0.25 + min($knowledgeOverlap, 3) * 0.1;
+            if ($limit !== null && count($scores) > $limit * 2) {
+                usort(
+                    $scores,
+                    fn ($left, $right) => $right['score'] <=> $left['score']
+                );
+                $scores = array_slice($scores, 0, $limit);
             }
-
-            $rawScore = $textSimilarity + $knowledgeBonus;
-
-            if ($user) {
-                $rawScore += $this->userPreferenceBonus($user, $candidate, $candidateTopicIds);
-                $rawScore += $this->bookmarkBehaviorBonus($user, $candidate);
-            }
-
-            $rawScore += $this->documentTypeBonus($target, $candidate);
-            $rawScore += $this->recencyBonus($candidate);
-            $rawScore += $this->popularityBonus($candidate);
-            $rawScore += $this->keywordOverlapBonus($target, $candidate);
-            $rawScore += $this->methodBonus($target, $candidate);
-            $rawScore += $this->accessibilityBonus($candidate);
-
-            // [PERBAIKAN] Normalisasi akhir agar skor selalu dicap dalam batas 0.0 sampai 1.0 (0 - 100%)
-            $finalScore = min(1.0, max(0.0, $rawScore / $maxPossibleScore));
-
-            $scores[] = [
-                'publication' => $candidate,
-                'score' => round($finalScore, 4),
-                'text_similarity' => round($textSimilarity, 4),
-                'knowledge_overlap' => $knowledgeOverlap,
-            ];
         }
 
-        usort($scores, fn ($left, $right) => $right['score'] <=> $left['score']);
+        usort(
+            $scores,
+            fn ($left, $right) => $right['score'] <=> $left['score']
+        );
 
-        return $scores;
+        return $limit === null ? $scores : array_slice($scores, 0, $limit);
     }
 
     public function knowledgeOverlap(Publication $target, Publication $candidate): int
@@ -163,10 +135,111 @@ class RecommendationScorer
         return $this->preprocessor->process($this->getRawText($publication));
     }
 
+    /**
+     * @return \Generator<int, Collection<int, Publication>>
+     */
+    private function candidateChunks(iterable $candidates, int|string|null $targetId): \Generator
+    {
+        $chunk = [];
+
+        foreach ($candidates as $candidate) {
+            if (! $candidate instanceof Publication || $candidate->id === $targetId) {
+                continue;
+            }
+
+            $chunk[] = $candidate;
+
+            if (count($chunk) === self::CANDIDATE_CHUNK_SIZE) {
+                yield collect($chunk);
+                $chunk = [];
+            }
+        }
+
+        if ($chunk !== []) {
+            yield collect($chunk);
+        }
+    }
+
+    private function getGlobalCorpusVectors(): array
+    {
+        $corpusVersion = Publication::query()
+            ->selectRaw('COUNT(*) as publication_count, COALESCE(MAX(updated_at), ? ) as latest_update', ['1970-01-01 00:00:00'])
+            ->first();
+
+        $count = (int) ($corpusVersion?->publication_count ?? 0);
+        $latestUpdate = (string) ($corpusVersion?->latest_update ?? '1970-01-01');
+        $changeVersion = Cache::get('recommendation_corpus_version', 'initial');
+        $cacheKey = 'recommendation_corpus_vectors:'.self::VERSION.':'.$count.':'.sha1($latestUpdate.':'.$changeVersion);
+
+        return Cache::remember($cacheKey, now()->addHour(), function () use ($count): array {
+            $df = [];
+            $columns = ['id', 'title', 'keywords', 'abstract'];
+
+            Publication::query()
+                ->select($columns)
+                ->chunkById(200, function ($documents) use (&$df): void {
+                    foreach ($documents as $document) {
+                        $words = array_unique(array_filter(explode(' ', $this->prepareText($document))));
+
+                        foreach ($words as $word) {
+                            $df[$word] = ($df[$word] ?? 0) + 1;
+                        }
+                    }
+                });
+
+            $idf = [];
+
+            foreach ($df as $word => $documentFrequency) {
+                $idf[$word] = $documentFrequency > 0
+                    ? log(max(1, $count) / $documentFrequency)
+                    : 0.0;
+            }
+
+            $vectors = [];
+
+            Publication::query()
+                ->select($columns)
+                ->chunkById(200, function ($documents) use (&$vectors, $idf): void {
+                    foreach ($documents as $document) {
+                        $words = array_filter(explode(' ', $this->prepareText($document)));
+                        $totalWords = count($words);
+
+                        if ($totalWords === 0) {
+                            continue;
+                        }
+
+                        $wordCounts = array_count_values($words);
+                        foreach ($wordCounts as $word => $frequency) {
+                            $vectors[$document->id][$word] = ($frequency / $totalWords) * ($idf[$word] ?? 0);
+                        }
+                    }
+                });
+
+            return [$vectors, $idf];
+        });
+    }
+
+    private function buildDocumentVector(Publication $publication, array $idf): array
+    {
+        $words = array_filter(explode(' ', $this->prepareText($publication)));
+        if ($words === []) {
+            return [];
+        }
+
+        $counts = array_count_values($words);
+        $vector = [];
+
+        foreach ($counts as $word => $count) {
+            $vector[$word] = ($count / count($words)) * ($idf[$word] ?? 0);
+        }
+
+        return $vector;
+    }
+
     private function getRawText(Publication $publication): string
     {
-        $keywords = is_array($publication->keywords) 
-            ? implode(' ', $publication->keywords) 
+        $keywords = is_array($publication->keywords)
+            ? implode(' ', $publication->keywords)
             : (string) $publication->keywords;
 
         return trim(implode(' ', array_filter([
@@ -176,136 +249,86 @@ class RecommendationScorer
         ])));
     }
 
-    private function userPreferenceBonus(User $user, Publication $candidate, ?array $candidateTopicIds = null): float
-    {
-        $preferenceTopicIds = $user->topicPreferences()->pluck('topic_id')->all();
-        if ($preferenceTopicIds === []) {
-            return 0.0;
-        }
-
-        $candidateTopicIds = $candidateTopicIds ?? $candidate->topics()->pluck('topics.id')->all();
-        $sharedPreferences = array_intersect($preferenceTopicIds, $candidateTopicIds);
-
-        if ($sharedPreferences === []) {
-            return 0.0;
-        }
-
-        return min(count($sharedPreferences) * 0.18, 0.54);
-    }
-
-    private function documentTypeBonus(Publication $target, Publication $candidate): float
-    {
-        if ($target->type === null || $candidate->type === null) {
-            return 0.0;
-        }
-
-        return $target->type === $candidate->type ? 0.08 : 0.0;
-    }
-
-    private function recencyBonus(Publication $candidate): float
-    {
-        $year = (int) ($candidate->year ?? 0);
-
-        if ($year <= 0) {
-            return 0.0;
-        }
-
-        if ($year >= now()->year) {
-            return 0.05;
-        }
-
-        return max(0.0, 0.03 - (($year < now()->year) ? 0.002 * (now()->year - $year) : 0.0));
-    }
-
-    private function bookmarkBehaviorBonus(User $user, Publication $candidate): float
-    {
-        $bookmarkedIds = $user->bookmarks()->pluck('publication_id')->all();
-        if ($bookmarkedIds === []) {
-            return 0.0;
-        }
-
-        $sharedBookmarks = array_intersect($bookmarkedIds, [$candidate->id]);
-        if ($sharedBookmarks === []) {
-            return 0.0;
-        }
-
-        return 0.05;
-    }
-
-    private function accessibilityBonus(Publication $candidate): float
-    {
-        $hasFiles = $candidate->files()->exists();
-        if (! $hasFiles) {
-            return 0.0;
-        }
-
-        return 0.03;
-    }
-
-    private function popularityBonus(Publication $candidate): float
-    {
-        $views = (int) ($candidate->views_count ?? 0);
-        $downloads = (int) $candidate->files()->sum('downloads_count');
-        $bookmarkCount = $candidate->bookmarks()->count();
-
-        $score = ($views / 1800) + ($downloads / 300) + ($bookmarkCount * 0.02);
-
-        return min(0.25, max(0.0, $score));
-    }
-
-    private function keywordOverlapBonus(Publication $target, Publication $candidate): float
-    {
-        $targetKeywords = $this->normalizeKeywords($target->keywords);
-        $candidateKeywords = $this->normalizeKeywords($candidate->keywords);
-
-        if ($targetKeywords === [] || $candidateKeywords === []) {
-            return 0.0;
-        }
-
-        $overlap = count(array_intersect($targetKeywords, $candidateKeywords));
-        return min(0.18, $overlap * 0.06);
-    }
-
-    private function methodBonus(Publication $target, Publication $candidate): float
-    {
-        if (blank($target->research_method) || blank($candidate->research_method)) {
-            return 0.0;
-        }
-
-        return $target->research_method === $candidate->research_method ? 0.08 : 0.0;
-    }
-
-    private function normalizeKeywords($keywords): array
-    {
-        if (is_array($keywords)) {
-            $items = $keywords;
-        } else {
-            $items = preg_split('/[,;\s]+/', (string) $keywords) ?: [];
-        }
-
-        return array_values(array_unique(array_filter(array_map('strtolower', array_map('trim', $items)))));
-    }
-
     private function expandTopicContextIds(array $topicIds): array
     {
         if (empty($topicIds)) {
             return [];
         }
 
-        $topics = Topic::whereIn('id', $topicIds)->with(['parent.parent', 'children'])->get();
+        $topics = Topic::whereIn('id', $topicIds)
+            ->with(['parent.parent', 'children'])
+            ->get();
+
         $contextIds = [];
 
         foreach ($topics as $topic) {
             $contextIds[] = $topic->id;
-            
+
             if ($topic->parent_id) {
                 $contextIds[] = $topic->parent_id;
             }
+
             foreach ($topic->children as $child) {
                 $contextIds[] = $child->id;
             }
         }
 
         return array_values(array_unique(array_filter($contextIds)));
+    }
+
+    /**
+     * Build the same topic context used for overlap in a fixed number of
+     * queries, regardless of the number of publications being ranked.
+     *
+     * @param  Collection<int, Publication>  $publications
+     * @return array<int, array<int>>
+     */
+    private function topicContextsForPublications(Collection $publications): array
+    {
+        $publicationIds = $publications->pluck('id')->filter()->unique()->values();
+        if ($publicationIds->isEmpty()) {
+            return [];
+        }
+
+        $topicRows = DB::table('publication_topic')
+            ->whereIn('publication_id', $publicationIds)
+            ->get(['publication_id', 'topic_id']);
+
+        if ($topicRows->isEmpty()) {
+            return [];
+        }
+
+        $topics = Topic::query()
+            ->whereIn('id', $topicRows->pluck('topic_id')->unique())
+            ->with('children')
+            ->get()
+            ->keyBy('id');
+
+        $contexts = [];
+
+        foreach ($topicRows->groupBy('publication_id') as $publicationId => $rows) {
+            $contextIds = [];
+
+            foreach ($rows as $row) {
+                $topic = $topics->get($row->topic_id);
+                if (! $topic) {
+                    continue;
+                }
+
+                $contextIds[] = $topic->id;
+
+                if ($topic->parent_id) {
+                    $contextIds[] = $topic->parent_id;
+                }
+
+                foreach ($topic->children as $child) {
+                    $contextIds[] = $child->id;
+                }
+            }
+
+            $contexts[(int) $publicationId] = array_values(array_unique($contextIds));
+        }
+
+        return $contexts;
     }
 }

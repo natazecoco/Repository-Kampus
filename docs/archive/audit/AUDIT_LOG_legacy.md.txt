@@ -1,0 +1,55 @@
+# Audit Activity Log
+
+Log kronologis seluruh aktivitas audit kualitas aplikasi.
+
+## 2026-12-01
+
+### 00:01 WIB — Audit dokumentasi dan persiapan checkpoint
+
+**Topik:** Persistensi konteks audit.
+
+**Aktivitas:**
+- Memeriksa keberadaan dokumen audit.
+- Membuat backup dokumentasi audit.
+- Menambahkan kerangka checkpoint pada `AUDIT_REPORT.md`.
+
+**Hasil:**
+- Lima dokumen audit dan handoff tersedia.
+- Backup dokumentasi tersedia.
+- Format checkpoint sudah disiapkan, tetapi belum diisi dengan hasil pemeriksaan.
+
+**Status:** Selesai untuk persiapan dokumentasi.
+
+### 00:xx WIB — Pemeriksaan pemetaan route autentikasi
+
+**Topik:** Login dan registrasi mahasiswa/admin.
+
+**Aktivitas:**
+- Menjalankan `php artisan route:list -v --path=register`.
+- Menjalankan `php artisan route:list -v --path=login`.
+- Memeriksa deklarasi route dalam `routes/web.php`.
+
+**Hasil:**
+- Ditemukan beberapa alias route login dan registrasi.
+- Ditemukan penggunaan nama route `register` pada lebih dari satu deklarasi GET.
+- `/register` GET mengarah ke `AuthController@showRegister`.
+- `/register` POST mengarah ke `StudentAuthController@register`.
+- Ditemukan pengecualian middleware `VerifyCsrfToken` pada salah satu route.
+
+**Temuan terkait:**
+- `APP-008`
+- `SEC-004`
+
+**Status pemeriksaan:** Pemetaan route selesai; verifikasi perilaku runtime belum dilakukan.
+
+**Catatan penting:**
+- Belum ada perubahan kode atau route.
+- Belum dilakukan pengujian browser/session.
+- Belum disimpulkan bahwa perlindungan CSRF benar-benar tidak aktif.
+
+**Tindak lanjut audit:**
+- Melanjutkan pemeriksaan autentikasi dan perilaku runtime setelah bukti statis cukup.
+
+---
+
+*Catatan: waktu yang belum diketahui secara pasti harus diisi setelah dikonfirmasi, bukan ditebak.*

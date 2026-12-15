@@ -16,17 +16,18 @@ class BookmarkController extends Controller
         $bookmarks = Bookmark::with(['publication.container', 'publication.topics'])
             ->where('user_id', $request->user()->id)
             ->latest()
-            ->get();
+            ->paginate(12);
 
         $preferredTopics = $request->user()->topicPreferences()->with('topic')->get();
+        $totalBookmarks = $request->user()->bookmarks()->count();
 
-        return view('bookmarks.index', compact('bookmarks', 'preferredTopics'));
+        return view('bookmarks.index', compact('bookmarks', 'preferredTopics', 'totalBookmarks'));
     }
 
     public function __invoke(Request $request)
     {
         if (! $request->user()) {
-            return Redirect::back()->with('message', 'Silakan login dulu untuk menyimpan bookmark.');
+            return Redirect::back()->with('message', 'Silakan masuk terlebih dahulu untuk menyimpan publikasi.');
         }
 
         $publication = Publication::findOrFail($request->input('publication_id'));
@@ -38,7 +39,7 @@ class BookmarkController extends Controller
         if ($bookmark) {
             $bookmark->delete();
 
-            return Redirect::back()->with('message', 'Bookmark dihapus.');
+            return Redirect::back()->with('message', 'Publikasi dihapus dari bacaan tersimpan.');
         }
 
         Bookmark::create([
@@ -46,13 +47,13 @@ class BookmarkController extends Controller
             'publication_id' => $publication->id,
         ]);
 
-        return Redirect::back()->with('message', 'Bookmark disimpan.');
+        return Redirect::back()->with('message', 'Publikasi ditambahkan ke bacaan tersimpan.');
     }
 
     public function preference(Request $request, Topic $topic)
     {
         if (! $request->user()) {
-            return Redirect::back()->with('message', 'Silakan login dulu.');
+            return Redirect::back()->with('message', 'Silakan masuk terlebih dahulu.');
         }
 
         $existing = UserTopicPreference::where('user_id', $request->user()->id)
@@ -62,7 +63,7 @@ class BookmarkController extends Controller
         if ($existing) {
             $existing->delete();
 
-            return Redirect::back()->with('message', 'Preferensi topik dihapus.');
+            return Redirect::back()->with('message', 'Topik favorit dihapus.');
         }
 
         UserTopicPreference::create([
@@ -71,6 +72,6 @@ class BookmarkController extends Controller
             'preference_type' => 'interest',
         ]);
 
-        return Redirect::back()->with('message', 'Preferensi topik disimpan.');
+        return Redirect::back()->with('message', 'Topik favorit disimpan.');
     }
 }

@@ -6,6 +6,7 @@ use App\Jobs\GenerateRecommendations;
 use App\Models\Container;
 use App\Models\Publication;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -39,6 +40,49 @@ class ScanPublicationsCommandTest extends TestCase
 
         $this->assertSame('SDLC Waterfall', $publication->research_method);
         Queue::assertPushed(GenerateRecommendations::class);
+    }
+
+    public function test_it_scans_publications_in_bounded_id_chunks(): void
+    {
+        Queue::fake();
+
+        $container = Container::create([
+            'name' => 'Universitas Gunadarma',
+            'type' => 'university',
+        ]);
+
+        Publication::withoutEvents(function () use ($container): void {
+            for ($index = 1; $index <= 201; $index++) {
+                Publication::create([
+                    'container_id' => $container->id,
+                    'title' => "General Topic {$index}",
+                    'author' => 'Test Author',
+                    'year' => 2024,
+                    'abstract' => 'General repository record for chunk testing.',
+                    'keywords' => 'repository testing',
+                    'type' => 'thesis',
+                    'research_method' => 'Manual',
+                ]);
+            }
+        });
+
+        $chunkQueries = [];
+        DB::listen(function ($query) use (&$chunkQueries): void {
+            $sql = strtolower($query->sql);
+
+            if (
+                str_contains($sql, 'from "publications"')
+                && str_contains($sql, 'order by "id" asc')
+                && str_contains($sql, 'limit')
+            ) {
+                $chunkQueries[] = $sql;
+            }
+        });
+
+        $this->artisan('repo:scan-ulang')->assertExitCode(0);
+
+        $this->assertGreaterThanOrEqual(2, count($chunkQueries));
+        Queue::assertPushed(GenerateRecommendations::class, 201);
     }
 
     public function test_it_prioritizes_a_development_method_in_the_title_over_a_technology_term(): void

@@ -18,11 +18,17 @@ use UnitEnum;
 class ResearchMethodDictionaryResource extends Resource
 {
     protected static ?string $model = ResearchMethodDictionary::class;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBeaker;
-    protected static string|UnitEnum|null $navigationGroup = 'Repository';
-    protected static ?string $navigationLabel = 'Kamus Metode Riset';
-    protected static ?string $modelLabel = 'Kamus Metode Riset';
-    protected static ?string $pluralModelLabel = 'Kamus Metode Riset';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Repositori';
+
+    protected static ?string $navigationLabel = 'Kamus metode penelitian';
+
+    protected static ?string $modelLabel = 'kamus metode penelitian';
+
+    protected static ?string $pluralModelLabel = 'kamus metode penelitian';
+
     protected static ?string $recordTitleAttribute = 'keyword';
 
     public static function form(Schema $schema): Schema

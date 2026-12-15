@@ -2,10 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -16,18 +14,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Tambahkan 'npm' karena kolom tersebut wajib diisi di tabel users
-        User::updateOrCreate(
-            ['email' => 'admin@repository.com'],
-            [
-                'name' => 'Admin Repositori',
-                'npm' => '10000001',
-                'role' => 'admin',
-                'password' => Hash::make('password123'),
-            ]
-        );
-
-        // Seed topics & sample publications for local development
+        // Seed domain taxonomy and sample data for local development.
+        // Administrator accounts must be provisioned separately.
         $this->call(TopicSeeder::class);
+        $this->call(TopicDictionaryTransferSeeder::class);
     }
 }

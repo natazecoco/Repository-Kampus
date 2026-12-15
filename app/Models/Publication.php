@@ -3,22 +3,21 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use App\Jobs\GenerateRecommendations;
 
 class Publication extends Model
 {
     protected $guarded = [];
 
     public const TYPE_LABELS = [
-        'thesis' => 'Skripsi / Tesis / Disertasi',
-        'scientific_paper' => 'Penulisan Ilmiah',
-        'article' => 'Artikel Jurnal',
+        'thesis' => 'Skripsi, tesis, atau disertasi',
+        'scientific_paper' => 'Karya tulis ilmiah',
+        'article' => 'Artikel jurnal',
         'book' => 'Buku',
         'proceeding' => 'Prosiding',
-        'report' => 'Laporan Penelitian',
+        'report' => 'Laporan penelitian',
     ];
 
     /**
@@ -28,20 +27,22 @@ class Publication extends Model
     {
         return Attribute::make(
             get: function (?string $value) {
-                if (!$value) return '';
+                if (! $value) {
+                    return '';
+                }
 
                 $specialCases = config('topic_dictionary.title_cases', []);
 
                 $words = explode(' ', strtolower(trim($value)));
-                
+
                 foreach ($words as $key => $word) {
                     $cleanWord = trim($word, '(),.!?:"\'');
-                    
+
                     if (array_key_exists($cleanWord, $specialCases)) {
                         $words[$key] = str_replace($cleanWord, $specialCases[$cleanWord], $word);
                     } else {
                         if (str_starts_with($word, '(') && strlen($word) > 1) {
-                            $words[$key] = '(' . ucfirst(substr($word, 1));
+                            $words[$key] = '('.ucfirst(substr($word, 1));
                         } else {
                             $words[$key] = ucfirst($word);
                         }
@@ -49,11 +50,11 @@ class Publication extends Model
                 }
 
                 $firstWordLower = strtolower(trim($words[0] ?? '', '(),.!?:"\''));
-                if (array_key_exists($firstWordLower, $specialCases) && !in_array($specialCases[$firstWordLower], ['dan', 'atau', 'di', 'ke', 'dari', 'yang', 'pada', 'untuk', 'dengan', 'dalam', 'terhadap', 'sebagai'])) {
+                if (array_key_exists($firstWordLower, $specialCases) && ! in_array($specialCases[$firstWordLower], ['dan', 'atau', 'di', 'ke', 'dari', 'yang', 'pada', 'untuk', 'dengan', 'dalam', 'terhadap', 'sebagai'])) {
                     $words[0] = str_replace($firstWordLower, $specialCases[$firstWordLower], strtolower($words[0]));
                 } else {
                     if (str_starts_with($words[0], '(') && strlen($words[0]) > 1) {
-                        $words[0] = '(' . ucfirst(substr($words[0], 1));
+                        $words[0] = '('.ucfirst(substr($words[0], 1));
                     } else {
                         $words[0] = ucfirst($words[0]);
                     }
@@ -112,7 +113,7 @@ class Publication extends Model
 
         return [
             'is_complete' => $isComplete,
-            'status_label' => $isComplete ? 'Lengkap' : 'Perlu Dilengkapi',
+            'status_label' => $isComplete ? 'Lengkap' : 'Perlu dilengkapi',
             'missing_sections' => $missingSections,
             'required_count' => count($requiredSections),
             'present_count' => count($presentSections),
@@ -122,12 +123,12 @@ class Publication extends Model
     public function resolveCategory(): string
     {
         return match ($this->type) {
-            'thesis' => 'Dokumen Akademik',
-            'scientific_paper' => 'Penulisan Ilmiah',
-            'article' => 'Artikel Jurnal',
+            'thesis' => 'Dokumen akademik',
+            'scientific_paper' => 'Karya tulis ilmiah',
+            'article' => 'Artikel jurnal',
             'book' => 'Buku',
             'proceeding' => 'Prosiding',
-            'report' => 'Laporan Penelitian',
+            'report' => 'Laporan penelitian',
             default => 'Dokumen',
         };
     }
@@ -135,13 +136,13 @@ class Publication extends Model
     public static function typeFilterOptions(): array
     {
         return [
-            '' => 'Semua Kategori',
-            'thesis' => 'Skripsi / Tesis / Disertasi',
-            'scientific_paper' => 'Penulisan Ilmiah',
-            'article' => 'Artikel Jurnal',
+            '' => 'Semua jenis',
+            'thesis' => 'Skripsi, tesis, atau disertasi',
+            'scientific_paper' => 'Karya tulis ilmiah',
+            'article' => 'Artikel jurnal',
             'book' => 'Buku',
             'proceeding' => 'Prosiding',
-            'report' => 'Laporan Penelitian',
+            'report' => 'Laporan penelitian',
         ];
     }
 
@@ -156,29 +157,32 @@ class Publication extends Model
         return $query->where(function (Builder $q) use ($term, $semanticTerms) {
             if ($term !== '') {
                 $q->whereRaw('LOWER(title) LIKE ?', ["%{$term}%"])
-                  ->orWhereRaw('LOWER(keywords) LIKE ?', ["%{$term}%"])
-                  ->orWhereRaw('LOWER(abstract) LIKE ?', ["%{$term}%"])
-                  ->orWhereRaw('LOWER(author) LIKE ?', ["%{$term}%"])
-                  ->orWhereRaw('year LIKE ?', ["%{$term}%"])
-                  ->orWhereHas('container', function ($containerQuery) use ($term) {
-                      $containerQuery->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"])
-                                     ->orWhereRaw('LOWER(identifier) LIKE ?', ["%{$term}%"]);
-                  })
-                  ->orWhereHas('topics', fn ($topicQuery) => $topicQuery->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"]));
+                    ->orWhereRaw('LOWER(keywords) LIKE ?', ["%{$term}%"])
+                    ->orWhereRaw('LOWER(abstract) LIKE ?', ["%{$term}%"])
+                    ->orWhereRaw('LOWER(author) LIKE ?', ["%{$term}%"])
+                    ->orWhereRaw('LOWER(COALESCE(doi, \'\')) LIKE ?', ["%{$term}%"])
+                    ->orWhereRaw('year LIKE ?', ["%{$term}%"])
+                    ->orWhereHas('container', function ($containerQuery) use ($term) {
+                        $containerQuery->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"])
+                            ->orWhereRaw('LOWER(identifier) LIKE ?', ["%{$term}%"]);
+                    })
+                    ->orWhereHas('topics', fn ($topicQuery) => $topicQuery->whereRaw('LOWER(name) LIKE ?', ["%{$term}%"]));
             }
 
             foreach ($semanticTerms as $semanticTerm) {
                 $semanticTerm = strtolower(trim((string) $semanticTerm));
-                if ($semanticTerm === '') continue;
+                if ($semanticTerm === '') {
+                    continue;
+                }
 
                 $q->orWhereRaw('LOWER(title) LIKE ?', ["%{$semanticTerm}%"])
-                  ->orWhereRaw('LOWER(abstract) LIKE ?', ["%{$semanticTerm}%"])
-                  ->orWhereRaw('LOWER(keywords) LIKE ?', ["%{$semanticTerm}%"])
-                  ->orWhereHas('topics', fn ($topicQuery) => $topicQuery->whereRaw('LOWER(name) LIKE ?', ["%{$semanticTerm}%"]));
+                    ->orWhereRaw('LOWER(abstract) LIKE ?', ["%{$semanticTerm}%"])
+                    ->orWhereRaw('LOWER(keywords) LIKE ?', ["%{$semanticTerm}%"])
+                    ->orWhereHas('topics', fn ($topicQuery) => $topicQuery->whereRaw('LOWER(name) LIKE ?', ["%{$semanticTerm}%"]));
             }
         })
-        ->when($term !== '', function (Builder $q) use ($term) {
-            $q->orderByRaw("
+            ->when($term !== '', function (Builder $q) use ($term) {
+                $q->orderByRaw('
                 CASE 
                     WHEN LOWER(title) LIKE ? THEN 4
                     WHEN LOWER(keywords) LIKE ? THEN 3
@@ -186,14 +190,14 @@ class Publication extends Model
                     WHEN LOWER(abstract) LIKE ? THEN 1
                     ELSE 0 
                 END DESC
-            ", [
-                "%{$term}%", 
-                "%{$term}%", 
-                "%{$term}%", 
-                "%{$term}%", 
-            ]);
-        })
-        ->latest(); 
+            ', [
+                    "%{$term}%",
+                    "%{$term}%",
+                    "%{$term}%",
+                    "%{$term}%",
+                ]);
+            })
+            ->latest();
     }
 
     public static function requiredSectionsForType(?string $type): array
@@ -249,7 +253,7 @@ class Publication extends Model
 
     public static function missingRequiredSectionsFromArray(?string $type, array $filesData = []): array
     {
-        $present = array_values(array_filter(array_map(fn($f) => $f['section'] ?? null, $filesData)));
+        $present = array_values(array_filter(array_map(fn ($f) => $f['section'] ?? null, $filesData)));
 
         $required = self::requiredSectionsForType($type);
 
@@ -282,7 +286,7 @@ class Publication extends Model
     {
         $cleanName = preg_replace('/,?\s*(S\.Kom|M\.Kom|S\.T|M\.T|Ph\.D|Dr\.|Prof\.).*/i', '', $fullName);
         $parts = explode(' ', trim($cleanName));
-        
+
         if (count($parts) === 1) {
             return $parts[0];
         }
@@ -290,12 +294,12 @@ class Publication extends Model
         $lastName = array_pop($parts);
         $initials = '';
         foreach ($parts as $part) {
-            if (!empty($part)) {
-                $initials .= strtoupper(substr($part, 0, 1)) . '. ';
+            if (! empty($part)) {
+                $initials .= strtoupper(substr($part, 0, 1)).'. ';
             }
         }
 
-        return $lastName . ', ' . trim($initials);
+        return $lastName.', '.trim($initials);
     }
 
     public function getFormattedAuthorAttribute(): string
@@ -303,11 +307,16 @@ class Publication extends Model
         $authors = array_map([$this, 'formatAuthorAPA'], $this->parseAuthors());
         $count = count($authors);
 
-        if ($count === 1) return $authors[0];
-        if ($count === 2) return $authors[0] . ' & ' . $authors[1];
-        
+        if ($count === 1) {
+            return $authors[0];
+        }
+        if ($count === 2) {
+            return $authors[0].' & '.$authors[1];
+        }
+
         $lastAuthor = array_pop($authors);
-        return implode(', ', $authors) . ', & ' . $lastAuthor;
+
+        return implode(', ', $authors).', & '.$lastAuthor;
     }
 
     public function getCitation(string $style = 'APA'): string
@@ -315,41 +324,47 @@ class Publication extends Model
         $authors = $this->parseAuthors();
         $authorCount = count($authors);
         $year = $this->year ?? date('Y');
-        $title = $this->title ?? 'Tanpa Judul'; 
+        $title = $this->title ?? 'Tanpa Judul';
         $container = $this->container ? $this->container->name : 'Universitas Gunadarma';
 
-        $isIndo = !isset($this->language) || in_array(strtolower(trim($this->language)), ['id', 'indonesia', 'in']);
+        $isIndo = ! isset($this->language) || in_array(strtolower(trim($this->language)), ['id', 'indonesia', 'in']);
         $etAl = $isIndo ? 'dkk.' : 'et al.';
         $andWord = $isIndo ? 'dan' : 'and';
 
         switch (strtoupper($style)) {
             case 'IEEE':
-                $formatIEEE = function($fullName) {
+                $formatIEEE = function ($fullName) {
                     $cleanName = preg_replace('/,?\s*(S\.Kom|M\.Kom|S\.T|M\.T|Ph\.D|Dr\.|Prof\.).*/i', '', $fullName);
                     $parts = explode(' ', trim($cleanName));
-                    if (count($parts) === 1) return $parts[0];
+                    if (count($parts) === 1) {
+                        return $parts[0];
+                    }
                     $lastName = array_pop($parts);
                     $initials = '';
                     foreach ($parts as $part) {
-                        if (!empty($part)) $initials .= strtoupper(substr($part, 0, 1)) . '. ';
+                        if (! empty($part)) {
+                            $initials .= strtoupper(substr($part, 0, 1)).'. ';
+                        }
                     }
-                    return trim($initials) . ' ' . $lastName;
+
+                    return trim($initials).' '.$lastName;
                 };
 
                 if ($authorCount > 6) {
-                    $authorStr = $formatIEEE($authors[0]) . ' ' . $etAl;
+                    $authorStr = $formatIEEE($authors[0]).' '.$etAl;
                 } elseif ($authorCount === 1) {
                     $authorStr = $formatIEEE($authors[0]);
                 } elseif ($authorCount === 2) {
-                    $authorStr = $formatIEEE($authors[0]) . ' ' . $andWord . ' ' . $formatIEEE($authors[1]);
+                    $authorStr = $formatIEEE($authors[0]).' '.$andWord.' '.$formatIEEE($authors[1]);
                 } else {
                     $lastAuthor = $formatIEEE(array_pop($authors));
-                    $authorStr = implode(', ', array_map($formatIEEE, $authors)) . ', ' . $andWord . ' ' . $lastAuthor;
+                    $authorStr = implode(', ', array_map($formatIEEE, $authors)).', '.$andWord.' '.$lastAuthor;
                 }
 
                 if ($this->type === 'article') {
                     return sprintf('%s, "%s," %s, %s.', $authorStr, $title, $container, $year);
                 }
+
                 return sprintf('%s, "%s," %s, %s, %s.', $authorStr, $title, $this->type_label, $container, $year);
 
             case 'HARVARD':
@@ -358,17 +373,18 @@ class Publication extends Model
                 if ($authorCount === 1) {
                     $authorStr = $formattedAuthors[0];
                 } elseif ($authorCount === 2) {
-                    $authorStr = $formattedAuthors[0] . ' ' . $andWord . ' ' . $formattedAuthors[1];
+                    $authorStr = $formattedAuthors[0].' '.$andWord.' '.$formattedAuthors[1];
                 } elseif ($authorCount === 3) {
                     $lastAuthor = array_pop($formattedAuthors);
-                    $authorStr = implode(', ', $formattedAuthors) . ' ' . $andWord . ' ' . $lastAuthor;
+                    $authorStr = implode(', ', $formattedAuthors).' '.$andWord.' '.$lastAuthor;
                 } else {
-                    $authorStr = $formattedAuthors[0] . ' ' . $etAl;
+                    $authorStr = $formattedAuthors[0].' '.$etAl;
                 }
 
                 if ($this->type === 'article') {
                     return sprintf('%s (%s) \'%s\', %s.', $authorStr, $year, $title, $container);
                 }
+
                 return sprintf('%s (%s) %s. %s: %s.', $authorStr, $year, $title, $this->type_label, $container);
 
             case 'APA':
@@ -378,18 +394,19 @@ class Publication extends Model
                 if ($authorCount === 1) {
                     $authorStr = $formattedAuthors[0];
                 } elseif ($authorCount === 2) {
-                    $separator = $isIndo ? ' & ' : ' & '; 
-                    $authorStr = $formattedAuthors[0] . $separator . $formattedAuthors[1];
+                    $separator = $isIndo ? ' & ' : ' & ';
+                    $authorStr = $formattedAuthors[0].$separator.$formattedAuthors[1];
                 } elseif ($authorCount >= 3 && $authorCount <= 20) {
                     $lastAuthor = array_pop($formattedAuthors);
-                    $authorStr = implode(', ', $formattedAuthors) . ', & ' . $lastAuthor;
+                    $authorStr = implode(', ', $formattedAuthors).', & '.$lastAuthor;
                 } else {
-                    $authorStr = $formattedAuthors[0] . ' ' . $etAl;
+                    $authorStr = $formattedAuthors[0].' '.$etAl;
                 }
 
                 if ($this->type === 'article') {
                     return sprintf('%s. (%s). %s. %s.', $authorStr, $year, $title, $container);
                 }
+
                 return sprintf('%s. (%s). %s [%s, %s].', $authorStr, $year, $title, $this->type_label, $container);
         }
     }

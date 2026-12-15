@@ -21,13 +21,13 @@ class TopicDictionaryResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Repository';
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Repositori';
 
-    protected static ?string $navigationLabel = 'Kamus Topik';
+    protected static ?string $navigationLabel = 'Kamus topik';
 
-    protected static ?string $modelLabel = 'Kamus Topik';
+    protected static ?string $modelLabel = 'kamus topik';
 
-    protected static ?string $pluralModelLabel = 'Kamus Topik';
+    protected static ?string $pluralModelLabel = 'kamus topik';
 
     protected static ?string $recordTitleAttribute = 'keyword';
 

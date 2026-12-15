@@ -1,4 +1,12 @@
 *.log
+
+# Generated snapshots and local backups
+phpunit*.xml
+repo-context.xml
+repomix-output.xml
+repository-repomix.xml
+route-list.json
+*.bak
 .DS_Store
 .env
 .env.backup

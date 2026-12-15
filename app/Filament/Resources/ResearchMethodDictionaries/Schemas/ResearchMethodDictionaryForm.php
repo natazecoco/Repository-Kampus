@@ -22,9 +22,9 @@ class ResearchMethodDictionaryForm
                 ->required()
                 ->maxLength(255),
             TagsInput::make('aliases')
-                ->label('Alias atau variasi istilah')
+                ->label('Istilah lain')
                 ->placeholder('Ketik istilah, lalu tekan Enter')
-                ->helperText('Masukkan variasi yang mungkin muncul di judul, keyword, atau abstrak. Hindari kata umum seperti sistem, data, atau metode.')
+                ->helperText('Masukkan istilah lain yang mungkin muncul pada judul, kata kunci, atau abstrak. Hindari kata umum seperti sistem, data, atau metode.')
                 ->required()
                 ->rules([
                     'array',
@@ -41,7 +41,7 @@ class ResearchMethodDictionaryForm
 
                         foreach ((array) $value as $alias) {
                             if (in_array(strtolower(trim((string) $alias)), $genericTerms, true)) {
-                                $fail('Alias terlalu umum dan dapat menyebabkan false positive. Gunakan istilah yang lebih spesifik.');
+                                $fail('Istilah ini terlalu umum dan dapat menyebabkan deteksi keliru. Gunakan istilah yang lebih khusus.');
                             }
                         }
                     },
@@ -49,8 +49,8 @@ class ResearchMethodDictionaryForm
                 ->nestedRecursiveRules(['string', 'min:2']),
             Textarea::make('description')
                 ->label('Keterangan')
-                ->placeholder('Jelaskan peran metode ini agar admin lain tidak salah mengelompokkan istilahnya.')
-                ->helperText('Keterangan hanya untuk dokumentasi admin; tidak ikut dihitung oleh detektor.')
+                ->placeholder('Jelaskan metode ini agar administrator lain dapat mengelompokkan istilah dengan tepat.')
+                ->helperText('Keterangan ini hanya untuk catatan administrator dan tidak digunakan dalam pencocokan otomatis.')
                 ->rows(3),
             Select::make('category')
                 ->label('Kategori')
@@ -66,7 +66,7 @@ class ResearchMethodDictionaryForm
                 ->required(),
             TextInput::make('priority')
                 ->label('Prioritas')
-                ->helperText('Skala relatif 0-1000, bukan persentase. Nilai lebih tinggi lebih diutamakan saat beberapa istilah cocok.')
+                ->helperText('Nilai 0–1000, bukan persentase. Nilai lebih tinggi diprioritaskan jika beberapa istilah cocok.')
                 ->numeric()
                 ->default(100)
                 ->minValue(0)
@@ -74,7 +74,7 @@ class ResearchMethodDictionaryForm
                 ->required(),
             Toggle::make('is_active')
                 ->label('Aktif digunakan')
-                ->helperText('Matikan jika istilah ini sering menghasilkan deteksi yang tidak sesuai. Data tetap tersimpan.')
+                ->helperText('Nonaktifkan jika istilah ini sering menghasilkan deteksi yang keliru. Data tetap tersimpan.')
                 ->default(true),
         ]);
     }

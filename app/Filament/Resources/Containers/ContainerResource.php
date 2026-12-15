@@ -9,11 +9,11 @@ use App\Filament\Resources\Containers\Schemas\ContainerForm;
 use App\Filament\Resources\Containers\Tables\ContainersTable;
 use App\Models\Container;
 use BackedEnum;
-use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class ContainerResource extends Resource
 {
@@ -21,9 +21,13 @@ class ContainerResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingLibrary;
 
-    protected static ?string $navigationLabel = 'Container';
+    protected static ?string $navigationLabel = 'Sumber publikasi';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Repository';
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Repositori';
+
+    protected static ?string $modelLabel = 'sumber publikasi';
+
+    protected static ?string $pluralModelLabel = 'sumber publikasi';
 
     protected static ?string $recordTitleAttribute = 'name';
 

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Publication;
 use App\Models\PublicationFile;
-use Illuminate\Support\Facades\Storage;
 
 class DocumentController extends Controller
 {
@@ -25,32 +24,23 @@ class DocumentController extends Controller
     {
         abort_unless($file->canBeViewedBy(auth()->user()), 403, 'Akses dokumen terbatas.');
 
+        $path = $file->privateStoragePath();
+
+        if (! $path) {
+            abort(404, 'Berkas PDF tidak ditemukan di server.');
+        }
+
         if ((bool) request()->query('download')) {
-            abort_unless($file->canBeDownloadedBy(auth()->user()), 403, 'Download tidak diizinkan.');
+            abort_unless($file->canBeDownloadedBy(auth()->user()), 403, 'Pengunduhan tidak diizinkan.');
 
-            if (! Storage::disk('local')->exists($file->file_path)) {
-                abort(404, 'File PDF tidak ditemukan di server.');
-            }
-
-            return response()->download(Storage::disk('local')->path($file->file_path), $file->title . '.pdf');
+            return response()->download($path, $file->title.'.pdf');
         }
 
-        if (! Storage::disk('local')->exists($file->file_path)) {
-            abort(404, 'File PDF tidak ditemukan di server.');
-        }
+        $filename = $file->title ? ($file->title.'.pdf') : basename($file->file_path);
 
-        $filename = $file->title ? ($file->title . '.pdf') : basename($file->file_path);
-
-        return response()->stream(function () use ($file) {
-            $stream = Storage::disk('local')->readStream($file->file_path);
-            fpassthru($stream);
-
-            if (is_resource($stream)) {
-                fclose($stream);
-            }
-        }, 200, [
+        return response()->file($path, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
             'Pragma' => 'no-cache',
         ]);

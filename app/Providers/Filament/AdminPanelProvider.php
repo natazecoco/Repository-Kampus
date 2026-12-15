@@ -30,10 +30,10 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName('Admin Repo UG')
+            ->favicon(asset('images/gunadarma-logo.png'))
+            ->brandName('Arkiva')
             ->colors([
-                // Menggunakan warna ungu khas Gunadarma untuk tema utama
-                'primary' => Color::hex('#4b2163'),
+                'primary' => Color::hex('#5c3b64'),
                 'success' => Color::Emerald,
                 'warning' => Color::Amber,
                 'danger' => Color::Rose,

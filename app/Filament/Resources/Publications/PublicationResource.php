@@ -9,11 +9,11 @@ use App\Filament\Resources\Publications\Schemas\PublicationForm;
 use App\Filament\Resources\Publications\Tables\PublicationsTable;
 use App\Models\Publication;
 use BackedEnum;
-use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class PublicationResource extends Resource
 {
@@ -23,7 +23,11 @@ class PublicationResource extends Resource
 
     protected static ?string $navigationLabel = 'Publikasi';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Repository';
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Repositori';
+
+    protected static ?string $modelLabel = 'publikasi';
+
+    protected static ?string $pluralModelLabel = 'publikasi';
 
     protected static ?string $recordTitleAttribute = 'title';
 

@@ -4,9 +4,9 @@
 @php
     // Mengatur warna ikon dan warna background untuk efek glow
     $theme = match($color) {
-        'purple' => ['text' => 'text-purple-600', 'bg' => 'bg-purple-100', 'glow' => 'bg-purple-400'],
-        'orange' => ['text' => 'text-orange-600', 'bg' => 'bg-orange-100', 'glow' => 'bg-orange-400'],
-        'blue'   => ['text' => 'text-blue-600', 'bg' => 'bg-blue-100', 'glow' => 'bg-blue-400'],
+        'purple' => ['text' => 'text-gundar-primary', 'bg' => 'bg-gundar-primary/10', 'glow' => 'bg-gundar-primary/40'],
+        'orange' => ['text' => 'text-gundar-accent', 'bg' => 'bg-gundar-accent/10', 'glow' => 'bg-gundar-accent/40'],
+        'blue'   => ['text' => 'text-gundar-primary', 'bg' => 'bg-gundar-primary/10', 'glow' => 'bg-gundar-primary/40'],
         'gray'   => ['text' => 'text-gray-600', 'bg' => 'bg-gray-100', 'glow' => 'bg-gray-300'],
         default  => ['text' => 'text-gray-600', 'bg' => 'bg-gray-100', 'glow' => 'bg-gray-300'],
     };

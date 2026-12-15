@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Models\Publication;
 use App\Models\Topic;
 use App\Models\TopicDictionary;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class AutoTaggingService
 {
@@ -21,7 +21,7 @@ class AutoTaggingService
      * Menganalisis teks publikasi dan menempelkan topik secara otomatis.
      */
     public function tag(Publication $publication): void
-    {   
+    {
         // [KODE BARU] Ambil dari Database & Cache agar saat tagging massal performanya tetap ngebut!
         $dictionary = Cache::remember('topic_dictionary_mappings', 86400, function () {
             return TopicDictionary::all()
@@ -29,7 +29,7 @@ class AutoTaggingService
                 ->map(fn ($items) => $items->pluck('keyword')->toArray())
                 ->toArray();
         });
-        
+
         $threshold = config('topic_dictionary.threshold', 10);
 
         if (empty($dictionary)) {
@@ -38,12 +38,12 @@ class AutoTaggingService
 
         // 1. Bersihkan teks di masing-masing kolom
         $title = $this->preprocessor->process($publication->title ?? '');
-        
-        $keywordsRaw = is_array($publication->keywords) 
-            ? implode(' ', $publication->keywords) 
+
+        $keywordsRaw = is_array($publication->keywords)
+            ? implode(' ', $publication->keywords)
             : (string) $publication->keywords;
         $keywords = $this->preprocessor->process($keywordsRaw);
-        
+
         $abstract = $this->preprocessor->process($publication->abstract ?? '');
 
         $matchedTopicNames = [];
@@ -51,19 +51,27 @@ class AutoTaggingService
         // 2. Evaluasi setiap topik dan sinonimnya
         foreach ($dictionary as $topicName => $synonyms) {
             $score = 0;
-            
+
             $checkWords = array_unique(array_merge([$topicName], $synonyms));
 
             foreach ($checkWords as $word) {
                 $processedWord = $this->preprocessor->process($word);
-                if (empty($processedWord)) continue;
+                if (empty($processedWord)) {
+                    continue;
+                }
 
-                $pattern = '/\b' . preg_quote($processedWord, '/') . '\b/';
+                $pattern = '/\b'.preg_quote($processedWord, '/').'\b/';
 
                 // Pembobotan: Judul (10), Keywords (7), Abstrak (3)
-                if (preg_match($pattern, $title)) $score += 10;
-                if (preg_match($pattern, $keywords)) $score += 7;
-                if (preg_match($pattern, $abstract)) $score += 3;
+                if (preg_match($pattern, $title)) {
+                    $score += 10;
+                }
+                if (preg_match($pattern, $keywords)) {
+                    $score += 7;
+                }
+                if (preg_match($pattern, $abstract)) {
+                    $score += 3;
+                }
             }
 
             // 3. Jika skor mencukupi, masukkan sebagai kandidat topik
@@ -74,22 +82,32 @@ class AutoTaggingService
 
         // 4. Cari ID Topik di database dan tarik Parent-nya secara hierarkis (UPDATED)
         $autoTopicIds = [];
-        if (!empty($matchedTopicNames)) {
+        if (! empty($matchedTopicNames)) {
             // Ambil seluruh object modelnya, bukan cuma pluck('id')
-            $matchedTopics = Topic::whereIn('name', $matchedTopicNames)
-                ->orWhereIn('slug', array_map(fn($name) => Str::slug($name), $matchedTopicNames))
+            $matchedTopics = Topic::query()
+                ->where(function ($query) use ($matchedTopicNames): void {
+                    $query->whereIn('name', $matchedTopicNames)
+                        ->orWhereIn('slug', array_map(fn ($name) => Str::slug($name), $matchedTopicNames));
+                })
+                ->where('is_active', true)
+                ->whereNull('merged_into')
                 ->get();
 
             foreach ($matchedTopics as $topic) {
                 // Masukkan ID dari topik yang match
                 $autoTopicIds[] = $topic->id;
-                
+
                 // Panggil method ancestorIds() buatanmu untuk mengambil seluruh ID parent/kakeknya
                 $autoTopicIds = array_merge($autoTopicIds, $topic->ancestorIds());
             }
 
-            // Hapus ID duplikat (misal "React" dan "Laravel" sama-sama punya parent "Web Development")
-            $autoTopicIds = array_values(array_unique($autoTopicIds));
+            // Keep only active, canonical topics, including ancestors.
+            $autoTopicIds = Topic::query()
+                ->whereIn('id', array_unique($autoTopicIds))
+                ->where('is_active', true)
+                ->whereNull('merged_into')
+                ->pluck('id')
+                ->all();
         }
 
         // 5. Simpan ke database dengan aman (Sinkronisasi Pivot)
@@ -116,7 +134,7 @@ class AutoTaggingService
 
         // Tambahkan topik otomatis (hanya jika belum ada di list manual)
         foreach ($autoTopicIds as $id) {
-            if (!isset($syncData[$id])) {
+            if (! isset($syncData[$id])) {
                 $syncData[$id] = ['is_auto' => true];
             }
         }

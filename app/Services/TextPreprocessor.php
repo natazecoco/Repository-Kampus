@@ -2,22 +2,30 @@
 
 namespace App\Services;
 
+use App\Models\TopicDictionary;
 use Sastrawi\Stemmer\StemmerFactory;
 use Sastrawi\StopWordRemover\StopWordRemoverFactory;
 
 class TextPreprocessor
 {
     private $stemmer;
+
     private $stopword;
+
     private $whitelist;
+
     private $topicDictionaryCache;
+
+    private array $processedTextCache = [];
+
+    private array $stemCache = [];
 
     public function __construct()
     {
-        $stemmerFactory = new StemmerFactory();
+        $stemmerFactory = new StemmerFactory;
         $this->stemmer = $stemmerFactory->createStemmer();
 
-        $stopWordFactory = new StopWordRemoverFactory();
+        $stopWordFactory = new StopWordRemoverFactory;
         $this->stopword = $stopWordFactory->createStopWordRemover();
 
         // Memuat whitelist dan menyeragamkan huruf serta spasi.
@@ -35,7 +43,7 @@ class TextPreprocessor
      */
     public function process(?string $text): string
     {
-        return $this->processText($text, true, true);
+        return $this->processText($text, true);
     }
 
     /**
@@ -44,16 +52,20 @@ class TextPreprocessor
      */
     public function processForTopicMatching(?string $text): string
     {
-        return $this->processText($text, false, false);
+        return $this->processText($text, false);
     }
 
     private function processText(
         ?string $text,
-        bool $applyTopicDictionary,
-        bool $logUnknownTerms
+        bool $applyTopicDictionary
     ): string {
         if (blank($text)) {
             return '';
+        }
+
+        $cacheKey = sha1(($applyTopicDictionary ? 'scored:' : 'topic:').mb_strtolower(trim((string) $text)));
+        if (array_key_exists($cacheKey, $this->processedTextCache)) {
+            return $this->processedTextCache[$cacheKey];
         }
 
         // 1. Case folding.
@@ -78,6 +90,11 @@ class TextPreprocessor
         // 4. Menyeragamkan spasi.
         $cleaned = preg_replace('/\s+/u', ' ', $cleaned);
         $cleaned = trim($cleaned);
+        if ($cleaned === '') {
+            $this->processedTextCache[$cacheKey] = '';
+
+            return '';
+        }
 
         // 5. Melindungi seluruh istilah whitelist.
         // Perlindungan dilakukan sebelum stopword removal dan stemming.
@@ -88,8 +105,8 @@ class TextPreprocessor
 
             // Batas kata agar istilah tidak cocok sebagai bagian kata lain.
             $pattern = '/(?<![\p{L}\p{N}_])'
-                . preg_quote($term, '/')
-                . '(?![\p{L}\p{N}_])/u';
+                .preg_quote($term, '/')
+                .'(?![\p{L}\p{N}_])/u';
 
             $cleaned = preg_replace($pattern, $placeholder, $cleaned);
 
@@ -101,6 +118,8 @@ class TextPreprocessor
         $cleaned = $this->stopword->remove($cleaned);
 
         if ($cleaned === '') {
+            $this->processedTextCache[$cacheKey] = '';
+
             return '';
         }
 
@@ -125,7 +144,7 @@ class TextPreprocessor
                 // Whitelist berbentuk frasa tetap dipertahankan.
                 $mapping = (
                     $applyTopicDictionary
-                    && !str_contains($protectedTerm, ' ')
+                    && ! str_contains($protectedTerm, ' ')
                 )
                     ? $this->lookupTopicDictionary($protectedTerm)
                     : null;
@@ -141,6 +160,7 @@ class TextPreprocessor
                 || mb_strlen($token) <= 1
             ) {
                 $processed[] = $token;
+
                 continue;
             }
 
@@ -151,6 +171,7 @@ class TextPreprocessor
 
             if ($mapping) {
                 $processed[] = $mapping;
+
                 continue;
             }
 
@@ -158,24 +179,23 @@ class TextPreprocessor
             // atau karakter khusus yang masih tersisa.
             if (preg_match('/[0-9]|[^a-z0-9_]/u', $token)) {
                 $processed[] = $token;
+
                 continue;
             }
 
             // 11. Stemming untuk token biasa.
-            $stemmed = $this->stemmer->stem($token);
+            if (! array_key_exists($token, $this->stemCache)) {
+                $this->stemCache[$token] = $this->stemmer->stem($token);
+            }
+            $stemmed = $this->stemCache[$token];
             $processed[] = $stemmed;
 
-            // 12. Mencatat istilah yang belum dikenali.
-            if (
-                $logUnknownTerms
-                && ! $mapping
-                && mb_strlen($token) > 3
-            ) {
-                $this->logUnknownTerm($token);
-            }
         }
 
-        return implode(' ', $processed);
+        $processedText = implode(' ', $processed);
+        $this->processedTextCache[$cacheKey] = $processedText;
+
+        return $processedText;
     }
 
     private function lookupTopicDictionary(string $keyword): ?string
@@ -184,7 +204,7 @@ class TextPreprocessor
             $this->topicDictionaryCache = cache()->rememberForever(
                 'topic_dictionary_keyword_to_topic',
                 function () {
-                    return \App\Models\TopicDictionary::query()
+                    return TopicDictionary::query()
                         ->pluck('target_topic', 'keyword')
                         ->map(fn ($target) => mb_strtolower($target))
                         ->toArray();
@@ -195,23 +215,5 @@ class TextPreprocessor
         $keyword = mb_strtolower($keyword);
 
         return $this->topicDictionaryCache[$keyword] ?? null;
-    }
-
-    private function logUnknownTerm(string $token): void
-    {
-        try {
-            $path = storage_path('logs/unknown_terms.log');
-
-            $line = '[' . now()->toDateTimeString() . '] '
-                . $token . PHP_EOL;
-
-            file_put_contents(
-                $path,
-                $line,
-                FILE_APPEND | LOCK_EX
-            );
-        } catch (\Throwable $e) {
-            // Kegagalan pencatatan tidak boleh menghentikan preprocessing.
-        }
     }
 }

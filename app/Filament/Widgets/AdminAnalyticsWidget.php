@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 class AdminAnalyticsWidget extends ChartWidget
 {
-    protected ?string $heading = 'Analitik Repository';
+    protected ?string $heading = 'Jumlah publikasi per tahun';
 
     protected static ?int $sort = 2;
 
@@ -34,7 +34,7 @@ class AdminAnalyticsWidget extends ChartWidget
 
         return [
             'datasets' => [[
-                'label' => 'Publikasi per Tahun',
+                'label' => 'Jumlah publikasi',
                 'data' => $values,
                 'borderColor' => '#7c3aed',
                 'backgroundColor' => 'rgba(124, 58, 237, 0.2)',

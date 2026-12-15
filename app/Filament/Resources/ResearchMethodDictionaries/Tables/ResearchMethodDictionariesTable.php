@@ -17,7 +17,7 @@ class ResearchMethodDictionariesTable
             ->columns([
                 TextColumn::make('method_name')->label('Nama metode')->searchable()->sortable(),
                 TextColumn::make('aliases')
-                    ->label('Alias')
+                    ->label('Istilah lain')
                     ->listWithLineBreaks()
                     ->limitList(3)
                     ->searchable(),
@@ -28,7 +28,7 @@ class ResearchMethodDictionariesTable
                         'research' => 'Pendekatan penelitian',
                         'development' => 'Pengembangan sistem',
                         'testing' => 'Pengujian',
-                        'analysis' => 'Analisis / keputusan',
+                        'analysis' => 'Analisis atau pengambilan keputusan',
                         'technology' => 'Teknologi pendukung',
                         default => ucfirst((string) $state),
                     })

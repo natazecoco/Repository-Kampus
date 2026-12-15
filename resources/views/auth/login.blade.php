@@ -1,24 +1,24 @@
 @extends('layouts.app')
 
+@section('title', 'Masuk Mahasiswa | Arkiva')
+
 @section('content')
-<div class="flex min-h-[75vh] items-center justify-center px-4 py-12">
-    <div class="w-full max-w-md rounded-[32px] border border-white/60 bg-white/80 backdrop-blur-xl p-8 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative overflow-hidden">
-        <!-- Aksen Header Kotak -->
-        <div class="absolute left-0 top-0 w-full h-1.5 bg-gradient-to-r from-gundar-primary to-gundar-accent"></div>
+<div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+    <div class="grid overflow-hidden rounded-[32px] border border-white/80 bg-white/75 shadow-[0_16px_50px_rgb(43,37,45,0.08)] backdrop-blur-xl lg:min-h-[620px] lg:grid-cols-[0.92fr_1.08fr]">
+        <x-auth-intro />
 
-        <!-- Ikon dan Judul -->
-        <a href="{{ route('home') }}" class="mb-6 inline-flex items-center gap-2 text-xs font-bold text-slate-400 transition hover:text-gundar-primary">
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0 7-7m-7 7h18" /></svg>
-            Kembali ke repository
-        </a>
+        <section class="flex items-center px-6 py-8 sm:px-10 sm:py-10 lg:px-12">
+            <div class="mx-auto w-full max-w-md">
+                <a href="{{ route('home') }}" class="mb-8 inline-flex items-center gap-2 text-xs font-bold text-slate-500 transition hover:text-gundar-primary">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0 7-7m-7 7h18" /></svg>
+                    Kembali ke beranda
+                </a>
 
-        <div class="mb-8 text-center">
-            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gundar-primary/10 text-gundar-primary shadow-inner">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"></path></svg>
-            </div>
-            <h1 class="text-2xl font-black text-gundar-dark">Login Mahasiswa</h1>
-            <p class="mt-2 text-sm text-slate-500 font-medium">Masuk dengan NPM dan password akun Anda.</p>
-        </div>
+                <div class="mb-8">
+                    <p class="mb-2 text-[10px] font-black uppercase tracking-[0.2em] text-gundar-primary">Portal mahasiswa</p>
+                    <h1 class="text-3xl font-black tracking-tight text-gundar-dark sm:text-4xl">Masuk ke Arkiva</h1>
+                    <p class="mt-3 text-sm leading-6 text-slate-500">Gunakan NPM dan kata sandi akun mahasiswa Anda.</p>
+                </div>
 
         <!-- Alert Error -->
         @if ($errors->any())
@@ -37,10 +37,10 @@
             </div>
 
             <div>
-                <label for="password" class="mb-2 block text-[11px] font-black uppercase tracking-wider text-slate-400">Password</label>
+                <label for="password" class="mb-2 block text-[11px] font-black uppercase tracking-wider text-slate-400">Kata sandi</label>
                 <div class="relative">
                     <input id="password" name="password" type="password" class="w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3.5 pr-12 text-sm font-semibold text-slate-900 transition focus:border-gundar-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-gundar-primary/20" required>
-                    <button type="button" onclick="togglePassword('password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-gundar-primary" title="Tampilkan password">
+                    <button type="button" onclick="togglePassword('password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-gundar-primary" title="Tampilkan kata sandi">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178zM15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </button>
                 </div>
@@ -65,13 +65,15 @@
             Belum punya akun?
             <a href="{{ route('student.register') }}" class="text-gundar-primary font-bold transition hover:text-gundar-dark">Daftar sekarang</a>
         </p>
+            </div>
+        </section>
     </div>
 </div>
 <script>
     function togglePassword(id, button) {
         const input = document.getElementById(id);
         input.type = input.type === 'password' ? 'text' : 'password';
-        button.title = input.type === 'password' ? 'Tampilkan password' : 'Sembunyikan password';
+        button.title = input.type === 'password' ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi';
     }
 </script>
 @endsection

@@ -31,7 +31,7 @@ class StudentAuthController extends Controller
             'password' => $credentials['password'],
         ], $request->boolean('remember'))) {
             throw ValidationException::withMessages([
-                'npm' => ['NPM atau password salah.'],
+                'npm' => ['NPM atau kata sandi salah.'],
             ]);
         }
 
@@ -41,7 +41,7 @@ class StudentAuthController extends Controller
             Auth::logout();
 
             throw ValidationException::withMessages([
-                'npm' => ['Akun ini tidak dapat masuk melalui halaman login mahasiswa.'],
+                'npm' => ['Akun ini tidak dapat digunakan untuk masuk melalui halaman mahasiswa.'],
             ]);
         }
 
@@ -58,10 +58,14 @@ class StudentAuthController extends Controller
     public function dashboard(Request $request)
     {
         $user = $request->user();
-        $bookmarks = $user->bookmarks()->with(['publication.container', 'publication.topics'])->latest()->get();
+        $bookmarks = $user->bookmarks()
+            ->with(['publication.container', 'publication.topics'])
+            ->latest()
+            ->limit(3)
+            ->get();
         $preferredTopics = $user->topicPreferences()->with('topic')->get();
 
-        $totalBookmarks = $bookmarks->count();
+        $totalBookmarks = $user->bookmarks()->count();
 
         $topBookmarkedTopics = Topic::select('topics.id', 'topics.name', DB::raw('count(*) as bookmark_count'))
             ->join('publication_topic', 'topics.id', '=', 'publication_topic.topic_id')
@@ -103,7 +107,7 @@ class StudentAuthController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 

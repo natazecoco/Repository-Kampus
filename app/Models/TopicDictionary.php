@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class TopicDictionary extends Model
 {
@@ -17,10 +18,14 @@ class TopicDictionary extends Model
     {
         static::saved(function (): void {
             Cache::forget('topic_dictionary_mappings');
+            Cache::forget('topic_dictionary_keyword_to_topic');
+            Cache::forever('recommendation_corpus_version', Str::uuid()->toString());
         });
 
         static::deleted(function (): void {
             Cache::forget('topic_dictionary_mappings');
+            Cache::forget('topic_dictionary_keyword_to_topic');
+            Cache::forever('recommendation_corpus_version', Str::uuid()->toString());
         });
     }
 }

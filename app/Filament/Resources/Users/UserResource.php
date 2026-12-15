@@ -9,11 +9,11 @@ use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Tables\UsersTable;
 use App\Models\User;
 use BackedEnum;
-use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class UserResource extends Resource
 {
@@ -23,7 +23,11 @@ class UserResource extends Resource
 
     protected static ?string $navigationLabel = 'Pengguna';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Akses & Keamanan';
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Akun';
+
+    protected static ?string $modelLabel = 'pengguna';
+
+    protected static ?string $pluralModelLabel = 'pengguna';
 
     protected static ?string $recordTitleAttribute = 'name';
 

@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class PublicationFile extends Model
 {
@@ -43,9 +44,40 @@ class PublicationFile extends Model
         return $this->allow_download && $this->canBeViewedBy($user);
     }
 
+    public function privateStoragePath(): ?string
+    {
+        $relativePath = str_replace('\\', '/', (string) $this->file_path);
+
+        if (
+            $relativePath === ''
+            || str_starts_with($relativePath, '/')
+            || str_contains($relativePath, "\0")
+            || preg_match('#(^|/)\.{1,2}(/|$)#', $relativePath)
+        ) {
+            return null;
+        }
+
+        $disk = Storage::disk('local');
+        $root = realpath($disk->path(''));
+        $path = realpath($disk->path($relativePath));
+
+        if (! $root || ! $path || ! is_file($path)) {
+            return null;
+        }
+
+        $rootPrefix = rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+
+        if (strncasecmp($path, $rootPrefix, strlen($rootPrefix)) !== 0) {
+            return null;
+        }
+
+        return $path;
+    }
+
     public function isPublic(): bool
     {
         $effectiveVisibility = $this->visibility ?? ($this->access_type === 'public' ? 'public' : 'authenticated');
+
         return $effectiveVisibility === 'public';
     }
 
@@ -60,8 +92,8 @@ class PublicationFile extends Model
 
         return match ($effectiveVisibility) {
             'public' => 'Publik',
-            'authenticated' => 'Mahasiswa internal',
-            'admin' => 'Admin saja',
+            'authenticated' => 'Mahasiswa (perlu masuk)',
+            'admin' => 'Administrator saja',
             default => 'Terbatas',
         };
     }

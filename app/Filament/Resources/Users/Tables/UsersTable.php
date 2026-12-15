@@ -13,18 +13,26 @@ class UsersTable
         return $table
             ->columns([
                 TextColumn::make('name')
+                    ->label('Nama')
                     ->searchable(),
                 
                 TextColumn::make('email')
+                    ->label('Alamat email')
                     ->searchable()
-                    ->copyable(), // Disederhanakan: aman dari perubahan API Filament 5
+                    ->copyable(),
                 
                 TextColumn::make('npm')
                     ->label('NPM')
                     ->searchable(),
                 
                 TextColumn::make('role')
+                    ->label('Peran')
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'admin' => 'Administrator',
+                        'student' => 'Mahasiswa',
+                        default => $state,
+                    })
                     ->color(fn (string $state): string => match ($state) {
                         'admin' => 'danger',
                         'student' => 'info',
@@ -37,11 +45,13 @@ class UsersTable
                     }),
                 
                 TextColumn::make('created_at')
+                    ->label('Terdaftar pada')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui pada')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

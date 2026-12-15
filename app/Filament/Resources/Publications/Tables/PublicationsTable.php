@@ -3,16 +3,16 @@
 namespace App\Filament\Resources\Publications\Tables;
 
 // Kembali menggunakan namespace Filament\Actions yang benar untuk versimu
+use App\Models\Publication;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use App\Models\Publication;
 
 class PublicationsTable
 {
@@ -21,20 +21,23 @@ class PublicationsTable
         return $table
             ->columns([
                 TextColumn::make('container.name')
-                    ->label('Container')
+                    ->label('Sumber publikasi')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('title')
+                    ->label('Judul')
                     ->searchable()
                     ->sortable()
                     ->limit(50),
                 TextColumn::make('author')
+                    ->label('Penulis')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('year')
+                    ->label('Tahun')
                     ->sortable(),
                 TextColumn::make('type')
-                    ->label('Jenis Publikasi')
+                    ->label('Jenis publikasi')
                     ->badge()
                     ->formatStateUsing(fn (?string $state): string => Publication::TYPE_LABELS[$state] ?? ucfirst((string) $state))
                     ->sortable()
@@ -46,12 +49,13 @@ class PublicationsTable
                         default => 'gray',
                     }),
                 TextColumn::make('keywords')
+                    ->label('Kata kunci')
                     ->searchable()
                     ->sortable()
                     ->limit(50),
                 TextColumn::make('files_count')
                     ->counts('files')
-                    ->label('Jumlah Dokumen')
+                    ->label('Jumlah berkas')
                     ->badge()
                     ->sortable()
                     ->color('success'),
@@ -80,10 +84,10 @@ class PublicationsTable
             ])
             ->filters([
                 SelectFilter::make('type')
-                    ->label('Jenis Publikasi')
+                    ->label('Jenis publikasi')
                     ->options(Publication::TYPE_LABELS),
                 SelectFilter::make('container_id')
-                    ->label('Container')
+                    ->label('Sumber publikasi')
                     ->relationship('container', 'name')
                     ->searchable()
                     ->preload(),
@@ -96,7 +100,7 @@ class PublicationsTable
                         ->mapWithKeys(fn ($year): array => [(string) $year => (string) $year])
                         ->all()),
                 SelectFilter::make('research_method')
-                    ->label('Metode Riset')
+                    ->label('Metode penelitian')
                     ->options(fn (): array => Publication::query()
                         ->whereNotNull('research_method')
                         ->where('research_method', '!=', '')
@@ -106,7 +110,7 @@ class PublicationsTable
                         ->all())
                     ->searchable(),
                 TernaryFilter::make('has_files')
-                    ->label('Berkas Publikasi')
+                    ->label('Berkas publikasi')
                     ->queries(
                         true: fn ($query) => $query->has('files'),
                         false: fn ($query) => $query->doesntHave('files'),
@@ -116,7 +120,7 @@ class PublicationsTable
             ->defaultSort('created_at', 'desc')
             ->recordActions([
                 Action::make('view_publication')
-                    ->label('Baca Publikasi')
+                    ->label('Lihat publikasi')
                     ->icon('heroicon-s-eye')
                     ->color('info')
                     ->url(fn ($record): string => route('publications.viewer', $record))

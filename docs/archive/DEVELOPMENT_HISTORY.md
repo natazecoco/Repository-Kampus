@@ -3,13 +3,15 @@
 # Software Design & Development Progress
 **Project:** Repositori Ilmiah & Sistem Rekomendasi (Skripsi)
 **Author:** Radhwa Radinka Wiranata
-**Tech Stack:** Laravel, FilamentPHP (Admin Panel), React (Frontend)
+**Tech Stack pada catatan historis:** Laravel, FilamentPHP, React (klaim React di catatan lama tidak sesuai dengan aplikasi saat ini yang memakai Blade)
 **Core Algorithm:** TF-IDF + Cosine Similarity (Content-Based Recommendation)
 
 ---
 
+> **Catatan arsip (2026-12-02):** seluruh isi setelah bagian ini adalah riwayat pengembangan lama, bukan status aplikasi saat ini. Beberapa klaim fitur dan evaluasi sudah kedaluwarsa. Gunakan `../../PROJECT_CONTEXT.md`, `../DEVELOPMENT_STANDARDS.md`, `../THESIS_TRACEABILITY.md`, dan `../ROADMAP.md` sebagai sumber status terkini.
+
 ## 1. Maksud & Tujuan (Project Objective)
-Sistem ini dibangun untuk mendigitalisasi dan mengelola dokumen ilmiah mahasiswa (skripsi, artikel, buku). Tujuan utamanya adalah membangun **Sistem Rekomendasi berbasis Konten (Content-based)** menggunakan TF-IDF dan Cosine Similarity agar mahasiswa dapat menemukan referensi literatur secara kontekstual. 
+Sistem ini dibangun untuk mendigitalisasi dan mengelola dokumen ilmiah mahasiswa (skripsi, artikel, buku). Tujuan utamanya adalah membangun **Sistem Rekomendasi berbasis Konten (Content-based)** menggunakan TF-IDF dan Cosine Similarity agar mahasiswa dapat menemukan referensi literatur secara kontekstual.
 
 Fokus pengembangan saat ini adalah menstabilkan fondasi *repository*, manajemen hak akses berkas, dan kurasi taksonomi (topik) yang bersih untuk mendukung *Knowledge-based Recommendation* di masa depan.
 

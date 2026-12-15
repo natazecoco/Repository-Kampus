@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Publications\Pages;
 use App\Filament\Resources\Publications\PublicationResource;
 use Filament\Resources\Pages\CreateRecord;
 use App\Services\AutoTaggingService;
-use App\Jobs\GenerateRecommendations;
 
 class CreatePublication extends CreateRecord
 {
@@ -18,7 +17,6 @@ class CreatePublication extends CreateRecord
         // Panggil service di sini, SETELAH Filament selesai menyimpan semuanya
         app(AutoTaggingService::class)->tag($publication);
 
-        // Panggil job rekomendasi setelah tagging selesai
-        GenerateRecommendations::dispatch($publication);
+        // Rekomputasi lintas target dijadwalkan oleh PublicationObserver.
     }
 }

@@ -15,9 +15,17 @@ class ContainersTable
         return $table
             ->columns([
                 TextColumn::make('name')
+                    ->label('Nama sumber')
                     ->searchable(),
                 TextColumn::make('type')
+                    ->label('Jenis sumber')
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'university' => 'Universitas',
+                        'journal' => 'Jurnal',
+                        'publisher' => 'Penerbit',
+                        default => $state,
+                    })
                     ->color(fn (string $state): string => match ($state) {
                         'university' => 'primary',
                         'journal' => 'success',
@@ -25,12 +33,15 @@ class ContainersTable
                         default => 'gray',
                     }),
                 TextColumn::make('identifier')
+                    ->label('Nomor identitas')
                     ->searchable(),
                 TextColumn::make('created_at')
+                    ->label('Dibuat pada')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui pada')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),

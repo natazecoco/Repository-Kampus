@@ -16,18 +16,18 @@ class StatsOverview extends BaseWidget
     protected function getStats(): array
     {
         return [
-            Stat::make('Total Publikasi', Publication::count())
-                ->description('Seluruh karya ilmiah di sistem')
+            Stat::make('Publikasi', Publication::count())
+                ->description('Jumlah karya ilmiah di repositori')
                 ->descriptionIcon('heroicon-m-document-text')
                 ->color('success'),
-                
-            Stat::make('Mahasiswa Terdaftar', User::where('role', 'student')->count())
-                ->description('Akun mahasiswa aktif')
+
+            Stat::make('Mahasiswa terdaftar', User::where('role', 'student')->count())
+                ->description('Jumlah akun mahasiswa')
                 ->descriptionIcon('heroicon-m-users')
                 ->color('info'),
-                
-            Stat::make('Topik Aktif', Topic::where('is_active', true)->count())
-                ->description('Kategori yang tersedia')
+
+            Stat::make('Topik aktif', Topic::where('is_active', true)->count())
+                ->description('Topik yang dapat dipilih')
                 ->descriptionIcon('heroicon-m-tag')
                 ->color('primary'),
         ];

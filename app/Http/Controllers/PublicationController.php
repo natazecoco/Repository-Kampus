@@ -8,9 +8,10 @@ use App\Models\Recommendation;
 use App\Models\Topic;
 use App\Models\TopicDictionary;
 use App\Models\User;
+use App\Services\RecommendationScorer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PublicationController extends Controller
 {
@@ -22,9 +23,11 @@ class PublicationController extends Controller
         $search = trim((string) $request->input('search'));
         $topicSlug = trim((string) ($request->input('topic') ?? $request->route('slug') ?? ''));
         $typeFilter = trim((string) $request->input('type', ''));
+        $methodFilter = trim((string) $request->input('method', ''));
         $yearFilter = trim((string) $request->input('year', ''));
         $yearFromFilter = trim((string) $request->input('year_from', ''));
         $yearToFilter = trim((string) $request->input('year_to', ''));
+        $sort = $request->input('sort') === 'popular' ? 'popular' : 'recent';
 
         $query = Publication::with(['container', 'files', 'topics']);
         $semanticTerms = [];
@@ -44,6 +47,10 @@ class PublicationController extends Controller
             $query->where('type', $typeFilter);
         }
 
+        if ($methodFilter !== '') {
+            $query->where('research_method', $methodFilter);
+        }
+
         if ($yearFromFilter !== '' || $yearToFilter !== '') {
             if ($yearFromFilter !== '' && $yearToFilter !== '') {
                 $query->whereBetween('year', [$yearFromFilter, $yearToFilter]);
@@ -56,11 +63,17 @@ class PublicationController extends Controller
             $query->where('year', $yearFilter);
         }
 
-        $publications = $query->latest()->paginate(12)->appends($request->query());
+        if ($sort === 'popular') {
+            $query->orderByDesc('views_count')->latest();
+        } else {
+            $query->latest();
+        }
+
+        $publications = $query->paginate(12)->appends($request->query());
 
         foreach ($publications as $pub) {
-            $pub->highlighted_abstract_full = $this->highlightKeyword($pub->abstract, $search);
-            $pub->abstract_preview = \Illuminate\Support\Str::limit(strip_tags($pub->abstract ?? ''), 160);
+            $pub->abstract_preview = Str::limit(strip_tags($pub->abstract ?? ''), 160);
+            $pub->highlighted_abstract_preview = $this->highlightKeyword($pub->abstract_preview, $search);
         }
 
         $availableYears = Publication::whereNotNull('year')
@@ -70,6 +83,12 @@ class PublicationController extends Controller
             ->pluck('year');
 
         $typeOptions = Publication::typeFilterOptions();
+        $methodOptions = Publication::query()
+            ->whereNotNull('research_method')
+            ->where('research_method', '!=', '')
+            ->distinct()
+            ->orderBy('research_method')
+            ->pluck('research_method');
 
         return view('search', compact(
             'publications',
@@ -77,9 +96,12 @@ class PublicationController extends Controller
             'topicSlug',
             'semanticTerms',
             'typeFilter',
+            'methodFilter',
             'yearFilter',
+            'sort',
             'availableYears',
-            'typeOptions'
+            'typeOptions',
+            'methodOptions'
         ));
     }
 
@@ -90,6 +112,7 @@ class PublicationController extends Controller
     {
         $user = $request->user();
         $preferredTopicIds = $user ? $user->topicPreferences()->pluck('topic_id') : collect();
+        $hasPreferredTopics = $preferredTopicIds->isNotEmpty();
         $bookmarkedPublicationIds = $user ? $user->bookmarks()->pluck('publication_id') : collect();
 
         // 1. Rekomendasi Personal (Untuk User yang Login)
@@ -103,12 +126,14 @@ class PublicationController extends Controller
                 ->get()
                 ->map(function (Publication $publication) use ($user, $preferredTopicIds) {
                     $publication->recommendation_reasons = $this->buildRecommendationReasons($publication, null, $user, $preferredTopicIds);
+
                     return $publication;
                 });
         }
 
         // 2. Publikasi Populer (Berdasarkan Views)
         $popularPublications = Publication::with(['container', 'topics', 'files'])
+            ->where('views_count', '>', 0)
             ->orderByDesc('views_count')
             ->limit(4)
             ->get();
@@ -127,6 +152,7 @@ class PublicationController extends Controller
 
         return view('index', compact(
             'personalizedRecommendations',
+            'hasPreferredTopics',
             'popularPublications',
             'latestPublications',
             'popularTopics',
@@ -140,8 +166,8 @@ class PublicationController extends Controller
      */
     public function show(Publication $publication)
     {
-        $viewKey = 'publication_viewed_' . $publication->id;
-        if (!session()->has($viewKey)) {
+        $viewKey = 'publication_viewed_'.$publication->id;
+        if (! session()->has($viewKey)) {
             $publication->increment('views_count');
             session()->put($viewKey, true);
         }
@@ -159,51 +185,71 @@ class PublicationController extends Controller
                     return null;
                 }
 
-                $recommendedPublication->recommendation_reasons = $this->buildRecommendationReasons($recommendedPublication, $publication);
+                $knowledgeOverlap = $recommendation->knowledge_overlap
+                    ?? $recommendedPublication->topics->pluck('id')->intersect($publication->topics->pluck('id'))->count();
+
+                $recommendedPublication->recommendation_reasons = $this->buildRecommendationReasons(
+                    $recommendedPublication,
+                    $publication,
+                    knowledgeOverlap: $knowledgeOverlap
+                );
 
                 return (object) [
                     'recommendedPublication' => $recommendedPublication,
                     'similarity_score' => (float) $recommendation->similarity_score,
-                    'knowledge_overlap' => $recommendedPublication->topics->pluck('id')->intersect($publication->topics->pluck('id'))->count(),
+                    'knowledge_overlap' => $knowledgeOverlap,
                 ];
             })
             ->filter()
             ->values();
 
         if ($recommendations->isEmpty()) {
-            $candidatePublications = Publication::where('id', '!=', $publication->id)
+            $candidatePublications = Publication::query()
+                ->select(['id', 'title', 'keywords', 'abstract'])
+                ->where('id', '!=', $publication->id)
+                ->lazyById(200);
+
+            $scorer = app(RecommendationScorer::class);
+
+            $scoredCandidates = $scorer->scoreCandidates(
+                $publication,
+                $candidatePublications,
+                limit: 12
+            );
+
+            $positiveCandidates = collect($scoredCandidates)
+                ->filter(fn ($entry) => $entry['score'] > 0)
+                ->take(10)
+                ->values();
+            $candidateDetails = Publication::query()
                 ->with(['topics', 'container'])
-                ->latest()
-                ->limit(10)
-                ->get();
+                ->whereIn('id', $positiveCandidates->pluck('publication.id'))
+                ->get()
+                ->keyBy('id');
 
-            $recommendations = $candidatePublications->map(function (Publication $candidate) use ($publication) {
-                $score = 0;
-                $sharedTopics = $candidate->topics->pluck('id')->intersect($publication->topics->pluck('id'));
+            $recommendations = $positiveCandidates
+                ->map(function (array $entry) use ($publication, $candidateDetails) {
+                    $candidate = $candidateDetails->get($entry['publication']->id);
+                    if (! $candidate) {
+                        return null;
+                    }
 
-                if ($sharedTopics->isNotEmpty()) {
-                    $score += 2;
-                }
+                    $knowledgeOverlap = (int) $entry['knowledge_overlap'];
 
-                if ($publication->keywords && $candidate->keywords && str_contains(strtolower($publication->keywords), strtolower($candidate->keywords))) {
-                    $score += 1;
-                }
+                    $candidate->recommendation_reasons = $this->buildRecommendationReasons(
+                        $candidate,
+                        $publication,
+                        knowledgeOverlap: $knowledgeOverlap
+                    );
 
-                if ($publication->author && $candidate->author && strtolower($publication->author) === strtolower($candidate->author)) {
-                    $score += 1;
-                }
-
-                $candidate->recommendation_reasons = $this->buildRecommendationReasons($candidate, $publication);
-
-                return (object) [
-                    'recommendedPublication' => $candidate,
-                    'similarity_score' => $score,
-                    'knowledge_overlap' => $sharedTopics->count(),
-                ];
-            })->filter(fn ($item) => $item->similarity_score > 0)
-              ->sortByDesc('similarity_score')
-              ->take(10)
-              ->values();
+                    return (object) [
+                        'recommendedPublication' => $candidate,
+                        'similarity_score' => (float) $entry['score'],
+                        'knowledge_overlap' => $knowledgeOverlap,
+                    ];
+                })
+                ->filter()
+                ->values();
         }
 
         $similarRecommendations = $recommendations->sortByDesc('similarity_score')->take(3)->values();
@@ -232,7 +278,7 @@ class PublicationController extends Controller
 
         $parentTopicIds = $publication->topics->pluck('parent_id')->filter()->unique();
         $allRelevantTopicIds = $publication->topics->pluck('id')->merge($parentTopicIds)->unique();
-        
+
         // KHUSUS BUKU: Cari buku yang memiliki irisan dengan topik saat ini atau topik induknya
         $bookReferences = Publication::where('id', '!=', $publication->id)
             ->whereNotIn('id', $shownPublicationIds)
@@ -254,7 +300,7 @@ class PublicationController extends Controller
         $similarMethods = Publication::where('id', '!=', $publication->id)
             ->whereNotIn('id', $shownPublicationIds)
             ->where(function ($q) use ($publication) {
-                if (!empty($publication->research_method)) {
+                if (! empty($publication->research_method)) {
                     $q->where('research_method', $publication->research_method);
                 } else {
                     $q->where('type', $publication->type);
@@ -282,24 +328,34 @@ class PublicationController extends Controller
             ->get();
 
         return view('show', compact(
-            'publication', 
-            'recommendations', 
-            'similarRecommendations', 
-            'complementaryRecommendations', 
+            'publication',
+            'recommendations',
+            'similarRecommendations',
+            'complementaryRecommendations',
             'bookReferences',
-            'similarMethods', 
+            'similarMethods',
             'advancedReadings'
         ));
     }
 
-    private function buildRecommendationReasons(Publication $publication, ?Publication $context = null, ?User $user = null, $preferredTopicIds = null): array
-    {
+    private function buildRecommendationReasons(
+        Publication $publication,
+        ?Publication $context = null,
+        ?User $user = null,
+        $preferredTopicIds = null,
+        ?int $knowledgeOverlap = null
+    ): array {
         $reasons = [];
 
         if ($context) {
-            $sharedTopicCount = $publication->topics->pluck('id')->intersect($context->topics->pluck('id'))->count();
-            if ($sharedTopicCount > 0) {
-                $reasons[] = 'Topik serupa';
+            $hasDirectTopicOverlap = $publication->topics
+                ->pluck('id')
+                ->intersect($context->topics->pluck('id'))
+                ->isNotEmpty();
+            $hasTopicContextOverlap = ($knowledgeOverlap ?? (int) $hasDirectTopicOverlap) > 0;
+
+            if ($hasTopicContextOverlap) {
+                $reasons[] = $hasDirectTopicOverlap ? 'Topik serupa' : 'Rumpun topik terkait';
             }
 
             if ($context->research_method && $publication->research_method && $context->research_method === $publication->research_method) {
@@ -307,23 +363,15 @@ class PublicationController extends Controller
             }
 
             if ($context->type && $publication->type && $context->type === $publication->type) {
-                $reasons[] = 'Jenis dokumen sama';
+                $reasons[] = 'Jenis publikasi serupa';
             }
         }
 
         if ($user && $preferredTopicIds && $preferredTopicIds->isNotEmpty()) {
             $sharedPreferredTopics = $publication->topics->pluck('id')->intersect($preferredTopicIds)->count();
             if ($sharedPreferredTopics > 0) {
-                $reasons[] = 'Berdasarkan topik favoritmu';
+                $reasons[] = 'Sesuai topik favorit Anda';
             }
-        }
-
-        if (($publication->views_count ?? 0) >= 50 || $publication->files->sum('downloads_count') >= 20) {
-            $reasons[] = 'Populer di repository';
-        }
-
-        if ($reasons === []) {
-            $reasons[] = 'Relevan untuk dibaca';
         }
 
         return array_slice(array_unique($reasons), 0, 2);
@@ -332,43 +380,54 @@ class PublicationController extends Controller
     public function downloadFile(Request $request, Publication $publication, PublicationFile $file)
     {
         if ($file->publication_id !== $publication->id) {
-            abort(404, 'File tidak ditemukan pada karya ilmiah ini.');
+            abort(404, 'Berkas tidak ditemukan pada publikasi ini.');
         }
 
         if (method_exists($file, 'canBeDownloadedBy') && ! $file->canBeDownloadedBy($request->user())) {
-            abort(403, 'Anda tidak memiliki izin untuk mengunduh dokumen ini. Silakan login sebagai mahasiswa terlebih dahulu.');
+            abort(403, 'Anda tidak memiliki izin untuk mengunduh berkas ini.');
         }
 
-        if (empty($file->file_path)) {
-            abort(404, 'Gagal mengunduh: Path file belum tercatat di database (NULL).');
+        $storedPath = str_replace('\\', '/', (string) $file->file_path);
+
+        if (
+            $storedPath === ''
+            || str_starts_with($storedPath, '/')
+            || str_contains($storedPath, "\0")
+            || preg_match('#(^|/)\.{1,2}(/|$)#', $storedPath)
+        ) {
+            abort(404, 'Berkas tidak ditemukan.');
         }
 
-        $file->increment('downloads_count');
-
-        $path = ltrim($file->file_path, '/');
+        $path = ltrim($storedPath, '/');
         $fileName = $file->original_name ?? basename($path);
 
-        $privateAppPath = storage_path('app/private/' . $path);
-        if (file_exists($privateAppPath) && is_file($privateAppPath)) {
-            return response()->download($privateAppPath, $fileName);
+        $privatePath = $file->privateStoragePath();
+        if ($privatePath) {
+            $file->increment('downloads_count');
+
+            return response()->download($privatePath, $fileName);
         }
 
-        $standardPath = storage_path('app/' . $path);
-        if (file_exists($standardPath) && is_file($standardPath)) {
-            return response()->download($standardPath, $fileName);
+        abort(404, 'Berkas tidak ditemukan di penyimpanan privat.');
+    }
+
+    private function resolveFileUnder(string $root, string $relativePath): ?string
+    {
+        $rootPath = realpath($root);
+        if (! $rootPath) {
+            return null;
         }
 
-        $cleanPublicPath = ltrim(str_replace(['public/', 'storage/'], '', $path), '/');
-        $publicPath = storage_path('app/public/' . $cleanPublicPath);
-        if (file_exists($publicPath) && is_file($publicPath)) {
-            return response()->download($publicPath, $fileName);
+        $filePath = realpath($rootPath.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relativePath));
+        if (! $filePath || ! is_file($filePath)) {
+            return null;
         }
 
-        if (Storage::exists($path)) {
-            return Storage::download($path, $fileName);
-        }
+        $rootPrefix = rtrim($rootPath, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
 
-        abort(404, "File fisik tidak ditemukan di server. (Path tercatat di DB: {$path} | Cek folder: storage/app/private/{$path})");
+        return strncasecmp($filePath, $rootPrefix, strlen($rootPrefix)) === 0
+            ? $filePath
+            : null;
     }
 
     private function expandSearchTerms(string $search): array
@@ -389,8 +448,8 @@ class PublicationController extends Controller
             $expanded = array_merge($expanded, $synonyms[$term] ?? []);
 
             $topicMatches = Topic::with('children')->active()->where(function ($query) use ($term): void {
-                $query->where('name', 'like', '%' . $term . '%')
-                    ->orWhere('slug', 'like', '%' . $term . '%');
+                $query->where('name', 'like', '%'.$term.'%')
+                    ->orWhere('slug', 'like', '%'.$term.'%');
             })->get();
 
             foreach ($topicMatches as $topic) {
@@ -401,17 +460,41 @@ class PublicationController extends Controller
         return array_values(array_unique(array_filter($expanded)));
     }
 
-    private function highlightKeyword($text, $keyword) 
+    private function highlightKeyword(?string $text, string $keyword): string
     {
-        if (empty($keyword) || empty($text)) {
+        if (blank($keyword) || blank($text)) {
+            return e($text ?? '');
+        }
+
+        $terms = preg_split('/\s+/u', trim($keyword), 9, PREG_SPLIT_NO_EMPTY) ?: [];
+        $terms = array_values(array_filter(
+            array_unique($terms),
+            fn (string $term): bool => mb_strlen($term) >= 2
+        ));
+
+        if ($terms === []) {
             return e($text);
         }
 
-        $safeText = e($text);
-        $safeKeyword = preg_quote($keyword, '/');
-        $pattern = "/($safeKeyword)/i"; 
-        $replacement = '<span class="bg-yellow-100/80 text-yellow-900 px-1 rounded-sm font-medium">$1</span>';
+        usort($terms, fn (string $left, string $right): int => mb_strlen($right) <=> mb_strlen($left));
 
-        return preg_replace($pattern, $replacement, $safeText);
+        $escapedTerms = array_map(fn (string $term): string => preg_quote($term, '/'), $terms);
+        $pattern = '/('.implode('|', $escapedTerms).')/iu';
+        $parts = preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+
+        if ($parts === false) {
+            return e($text);
+        }
+
+        $highlighted = '';
+
+        foreach ($parts as $index => $part) {
+            $escapedPart = e($part);
+            $highlighted .= $index % 2 === 1
+                ? '<mark class="rounded-sm bg-yellow-100/80 px-1 font-medium text-yellow-900">'.$escapedPart.'</mark>'
+                : $escapedPart;
+        }
+
+        return $highlighted;
     }
 }

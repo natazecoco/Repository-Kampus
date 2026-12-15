@@ -1,73 +1,85 @@
-# 📚 Sistem Repositori Ilmiah dengan AI Recommendation
+# Repositori Ilmiah & Sistem Rekomendasi Literatur
 
-Sistem informasi manajemen repositori publikasi ilmiah (skripsi/jurnal) yang dilengkapi dengan fitur **Content-Based Recommendation**. Sistem ini menggunakan algoritma **TF-IDF (Term Frequency - Inverse Document Frequency)** dan **Cosine Similarity** untuk menyajikan rekomendasi dokumen terkait secara otomatis berdasarkan kedekatan teks pada Judul, Kata Kunci, dan Abstrak.
+Aplikasi repositori publikasi akademik untuk mengelola metadata, berkas dokumen, taksonomi topik, pencarian, bookmark, dan rekomendasi. Panel pengelolaan menggunakan Filament; halaman katalog menggunakan Laravel Blade.
 
-## 🚀 Fitur Utama
-- **Manajemen Publikasi:** CRUD data skripsi/jurnal dengan panel admin yang elegan menggunakan **FilamentPHP**.
-- **Smart Recommendation Engine:** Mencari 3-5 dokumen paling relevan menggunakan perhitungan jarak vektor (Cosine Similarity).
-- **Text Preprocessing (NLP):** Menggunakan library **Sastrawi** untuk *Case Folding*, *Punctuation Removal*, *Stopword Removal*, dan *Stemming* teks berbahasa Indonesia.
-- **Weighted Fields:** Pemberian bobot ganda pada Judul (3x) dan Kata Kunci (2x) untuk meningkatkan akurasi *Information Retrieval*.
-- **Background Jobs (Queues):** Perhitungan matriks algoritma berjalan secara asinkron di belakang layar agar antarmuka pengguna tetap sangat cepat (*zero lag*).
+## Teknologi
 
-## 🛠️ Teknologi yang Digunakan
-- **Framework:** Laravel 11.x
-- **Admin Panel:** Filament v3
-- **NLP Library:** Sastrawi (Indonesian Stemmer)
-- **Database:** MySQL
-- **Styling:** Tailwind CSS
+- PHP `^8.3`, Laravel `^13.8`, Filament `^5.6`
+- SQLite sebagai konfigurasi awal lokal (MySQL juga tersedia melalui konfigurasi Laravel)
+- Blade, Vite 8, Tailwind CSS 4
+- Sastrawi untuk preprocessing bahasa Indonesia
+- Queue Laravel untuk pekerjaan rekomendasi
+- PHPUnit 12 untuk pengujian
 
-## 📋 Metode Pengembangan (Prototyping)
-Penelitian dan pengembangan sistem ini menggunakan metode **Prototyping**, dengan tahapan iterasi:
-1. **Pengumpulan Kebutuhan:** Analisis kebutuhan pengelolaan arsip skripsi dan kelemahan pencarian manual.
-2. **Membangun Prototipe:** Pembuatan rancangan antarmuka (UI/UX) dan arsitektur *database*.
-3. **Evaluasi Prototipe:** Pengujian fungsionalitas awal bersama pengguna/pakar.
-4. **Pengkodean Sistem:** Implementasi logika *backend*, panel Filament, dan algoritma TF-IDF.
-5. **Pengujian Sistem:** Evaluasi metrik algoritma menggunakan *Precision, Recall,* dan *F1-Score*.
+Versi aktual terkunci dicatat pada `composer.lock` dan `package-lock.json`.
 
-## ⚙️ Cara Instalasi (Local Development)
+## Persiapan lokal (Windows PowerShell)
 
-1. Clone repositori ini:
-    ```bash
-    git clone [https://github.com/username-kamu/nama-repo-kamu.git](https://github.com/username-kamu/nama-repo-kamu.git)
-   
-    1. Masuk ke direktori dan install dependensi PHP:
-    cd nama-repo-kamu
-    composer install
-    Copy file .env.example menjadi .env dan sesuaikan koneksi database:
+Pastikan PHP dan Composer tersedia. Ekstensi PHP harus sesuai persyaratan Laravel/PHPUnit pada environment yang digunakan.
 
-    2. Copy file .env.example menjadi .env dan sesuaikan koneksi database:
-    cp .env.example .env
-    php artisan key:generate
-    Jalankan migrasi database:
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+composer install
+npm ci
+New-Item -ItemType File -Force database/database.sqlite
+php artisan key:generate
+php artisan migrate --seed
+npm run build
+```
 
-    3. Jalankan migrasi database:
-    php artisan migrate
+Atur `APP_URL`, database, queue, cache, mail, dan filesystem di `.env` sesuai environment. Seeder membuat taksonomi, entri kamus topik awal, serta satu publikasi contoh untuk development; **seeder tidak membuat akun admin**. `DatabaseSeeder` hanya untuk database development atau test yang memang boleh menerima data contoh.
 
-    4. Jalankan lokal server dan Queue Worker (untuk background jobs algoritma):
-    php artisan serve
+Jalankan aplikasi:
 
-    5. Buka terminal baru, lalu jalankan:
-    php artisan queue:work
+```powershell
+php artisan serve
+```
 
-2. Proses Upload ke GitHub via Terminal
-    ```bash
-    1. Buka akun GitHub kamu di *browser*, buat repositori baru (klik tombol **New**). Beri nama (misalnya `repo-ilmiah-tfidf`), biarkan opsi "Add a README file" **tidak tercentang** (karena kita sudah buat sendiri).
-    2. Buka terminal/CMD di dalam folder *project* Laravel kamu.
-    3. Jalankan perintah ini secara berurutan:
-    # 1. Inisialisasi git di folder project
-    git init
+Untuk memproses pekerjaan rekomendasi di terminal lain:
 
-    # 2. Tambahkan semua file (termasuk README.md) ke keranjang git
-    git add .
+```powershell
+php artisan queue:work
+```
 
-    # 3. Beri pesan komit pertama
-    git commit -m "Initial commit: Finalisasi sistem TF-IDF, Queue, dan Filament"
+## Akun administrator
 
-    # 4. Ubah nama branch utama menjadi 'main'
-    git branch -M main
+Jangan memakai kredensial default atau menyimpan password di seeder/repository. Buat akun administrator secara interaktif pada database environment yang dimaksud:
 
-    # 5. Hubungkan ke repositori GitHub kamu (GANTI URL DI BAWAH DENGAN URL REPO-MU)
-    git remote add origin https://github.com/username-kamu/repo-ilmiah-tfidf.git
+```powershell
+php artisan app:provision-admin
+```
 
-    # 6. Dorong (push) kodenya ke GitHub
-    git push -u origin main
+Command meminta nama, email, NPM, dan password secara interaktif; password tidak ditampilkan di terminal dan tidak ditulis ke source code. Gunakan password unik minimal 12 karakter. Pastikan `.env` menunjuk ke database yang benar sebelum menjalankannya. Menghapus admin dari seeder tidak menghapus akun yang sudah pernah dibuat di database; periksa instalasi lama dan ubah/nonaktifkan akun admin bawaan melalui prosedur terkontrol.
+
+## Pengujian dan pemeriksaan
+
+```powershell
+php artisan test
+vendor/bin/pint --test
+npm run build
+```
+
+Workflow CI di `.github/workflows/ci.yml` menjalankan lint sintaks PHP, PHPUnit, dan build frontend. Pint tetap perlu dijalankan lokal; baseline repository saat ini memiliki file lama yang belum lolos Pint seluruh repo, jadi jangan melakukan format massal tanpa meninjau diff. Simpan hasil pemeriksaan yang benar-benar dijalankan. Artefak hasil lama bukan bukti bahwa kode terkini lulus. Tes yang melibatkan database/berkas memakai konfigurasi PHPUnit SQLite in-memory. Workflow belum terbukti berjalan di GitHub sampai perubahan ini masuk ke remote dan menghasilkan run.
+
+## Struktur penting
+
+- `app/Http/Controllers` — alur HTTP, katalog, autentikasi, dan akses dokumen
+- `app/Services` — preprocessing, tagging, dan scoring rekomendasi
+- `app/Jobs` — pemrosesan rekomendasi di queue
+- `app/Filament` — panel admin
+- `database/migrations`, `database/seeders`, `database/factories` — skema dan data development
+- `tests` — unit dan feature tests
+- `docs/ROADMAP.md` — rencana pengembangan dan bukti yang masih dibutuhkan
+- `docs/archive/DEVELOPMENT_HISTORY.md` — catatan progres historis, bukan status terkini
+- `ADMIN_GUIDE.md` — panduan operasional administrator
+- `docs/DEVELOPMENT_STANDARDS.md` — baseline kerja pengembangan
+- `docs/decisions` — keputusan teknis yang perlu ditelusuri
+- `docs/audit` — temuan dan status audit
+
+## Penyimpanan dokumen dan produksi
+
+Disk `local` menggunakan penyimpanan privat aplikasi. Jangan menjalankan `storage:link` untuk berkas yang dibatasi aksesnya. Pastikan seluruh route baca/unduh memeriksa izin dan file publik memang diklasifikasikan publik. Sebelum deployment, siapkan HTTPS, `APP_DEBUG=false`, cookie sesi aman, secret di luar Git, queue worker yang terkelola, backup dan uji restore, serta prosedur rollback.
+
+## Metode rekomendasi dan skripsi
+
+Deskripsi metode harus mengikuti kode dan eksperimen yang benar-benar dijalankan. Baseline kode saat ini dijelaskan dalam [ADR metode rekomendasi](docs/decisions/ADR-001-recommendation-baseline.md). Evaluasi relevansi dan usability belum boleh diklaim selesai tanpa dataset, prosedur, hasil, dan bukti yang dapat diperiksa. Pedoman kampus dan persetujuan pembimbing tetap menjadi acuan naskah.

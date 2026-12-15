@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Container;
 use App\Models\Publication;
 use Tests\TestCase;
 
@@ -18,7 +19,7 @@ class PublicationMetadataTest extends TestCase
 
     public function test_metadata_summary_returns_standardized_document_information(): void
     {
-        $container = \App\Models\Container::create([
+        $container = Container::create([
             'name' => 'Container Uji',
             'type' => 'university',
         ]);
@@ -35,14 +36,14 @@ class PublicationMetadataTest extends TestCase
 
         $metadata = $publication->metadata_summary;
 
-        $this->assertSame('Skripsi / Tesis / Disertasi', $metadata['document_type']);
-        $this->assertSame('Dokumen Akademik', $metadata['category']);
+        $this->assertSame('Skripsi, tesis, atau disertasi', $metadata['document_type']);
+        $this->assertSame('Dokumen akademik', $metadata['category']);
         $this->assertSame('thesis', $metadata['type']);
     }
 
     public function test_admin_completion_state_reports_missing_required_sections(): void
     {
-        $container = \App\Models\Container::create([
+        $container = Container::create([
             'name' => 'Container Uji',
             'type' => 'university',
         ]);
@@ -60,7 +61,7 @@ class PublicationMetadataTest extends TestCase
         $completion = $publication->admin_completion_state;
 
         $this->assertFalse($completion['is_complete']);
-        $this->assertSame('Perlu Dilengkapi', $completion['status_label']);
+        $this->assertSame('Perlu dilengkapi', $completion['status_label']);
         $this->assertContains('cover', $completion['missing_sections']);
     }
 
@@ -69,8 +70,8 @@ class PublicationMetadataTest extends TestCase
         $options = Publication::typeFilterOptions();
 
         $this->assertArrayHasKey('', $options);
-        $this->assertSame('Semua Kategori', $options['']);
-        $this->assertSame('Skripsi / Tesis / Disertasi', $options['thesis']);
-        $this->assertSame('Artikel Jurnal', $options['article']);
+        $this->assertSame('Semua jenis', $options['']);
+        $this->assertSame('Skripsi, tesis, atau disertasi', $options['thesis']);
+        $this->assertSame('Artikel jurnal', $options['article']);
     }
 }

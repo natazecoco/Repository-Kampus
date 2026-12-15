@@ -23,10 +23,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Keep temporary uploads private when the default disk is public.
+        if (config('livewire.temporary_file_upload.disk') === null) {
+            config(['livewire.temporary_file_upload.disk' => 'local']);
+        }
+
         Publication::observe(PublicationObserver::class);
 
         Livewire::setScriptRoute(
-            fn ($handle) => Route::get('/livewire-assets/livewire.js', $handle),
+            fn ($handle) => Route::get('/livewire-assets/livewire-v2.js', $handle),
         );
     }
 }

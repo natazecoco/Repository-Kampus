@@ -10,60 +10,73 @@ use Illuminate\Console\Command;
 
 class ScanPublications extends Command
 {
+    private const CHUNK_SIZE = 200;
+
     protected $signature = 'repo:scan-ulang {--force-method : Timpa metode riset yang sudah ada jika terdeteksi metode baru}';
 
-    protected $description = 'Scan ulang publikasi untuk auto-tagging parent topik dan deteksi metode riset.';
+    protected $description = 'Pindai ulang publikasi untuk menerapkan tag topik induk dan mendeteksi metode penelitian.';
 
     public function handle(AutoTaggingService $taggingService, ResearchMethodDetector $methodDetector): int
     {
-        $publications = Publication::query()->get();
+        $maxId = Publication::query()->max('id');
 
-        if ($publications->isEmpty()) {
-            $this->info('Tidak ada publikasi untuk di-scan.');
+        if ($maxId === null) {
+            $this->info('Tidak ada publikasi untuk dipindai ulang.');
+
             return self::SUCCESS;
         }
 
-        $this->info("Memulai scan ulang untuk {$publications->count()} publikasi...");
+        $query = Publication::query()->where('id', '<=', $maxId);
+        $publicationCount = (clone $query)->count();
 
-        $bar = $this->output->createProgressBar($publications->count());
+        $this->info("Memulai pemindaian ulang untuk {$publicationCount} publikasi...");
+
+        $bar = $this->output->createProgressBar($publicationCount);
         $bar->start();
 
         $updatedMethodsCount = 0;
 
-        foreach ($publications as $publication) {
-            $taggingService->tag($publication);
+        $query->chunkById(self::CHUNK_SIZE, function ($publications) use (
+            $taggingService,
+            $methodDetector,
+            $bar,
+            &$updatedMethodsCount
+        ): void {
+            foreach ($publications as $publication) {
+                $taggingService->tag($publication);
 
-            $keywords = is_array($publication->keywords)
-                ? implode(' ', $publication->keywords)
-                : (string) ($publication->keywords ?? '');
-            $detectedMethod = $methodDetector->detect(
-                $publication->title,
-                $keywords,
-                $publication->abstract
-            );
+                $keywords = is_array($publication->keywords)
+                    ? implode(' ', $publication->keywords)
+                    : (string) ($publication->keywords ?? '');
+                $detectedMethod = $methodDetector->detect(
+                    $publication->title,
+                    $keywords,
+                    $publication->abstract
+                );
 
-            if ($detectedMethod) {
-                $shouldOverwrite = $this->option('force-method');
+                if ($detectedMethod) {
+                    $shouldOverwrite = $this->option('force-method');
 
-                if (empty($publication->research_method) || $shouldOverwrite) {
-                    if ($publication->research_method !== $detectedMethod) {
-                        $publication->research_method = $detectedMethod;
-                        $publication->save();
-                        $updatedMethodsCount++;
+                    if (empty($publication->research_method) || $shouldOverwrite) {
+                        if ($publication->research_method !== $detectedMethod) {
+                            $publication->research_method = $detectedMethod;
+                            $publication->save();
+                            $updatedMethodsCount++;
+                        }
                     }
                 }
-            }
 
-            GenerateRecommendations::dispatch($publication);
-            $bar->advance();
-        }
+                GenerateRecommendations::dispatch($publication)->afterCommit();
+                $bar->advance();
+            }
+        });
 
         $bar->finish();
         $this->newLine(2);
 
-        $this->info('✅ Scan selesai.');
-        $this->info("🔍 {$updatedMethodsCount} publikasi berhasil dilengkapi metode risetnya.");
-        $this->comment('⚡ Rekomendasi sedang dibuat ulang di background queue.');
+        $this->info('Pemindaian ulang selesai.');
+        $this->info("Metode penelitian diperbarui pada {$updatedMethodsCount} publikasi.");
+        $this->comment('Rekomendasi sedang diperbarui melalui antrean.');
 
         return self::SUCCESS;
     }

@@ -29,28 +29,28 @@ class AdminInsightWidget extends BaseWidget
 
         return [
             Stat::make('Publikasi', $publications)
-                ->description('Total dokumen terindeks')
+                ->description('Jumlah publikasi dalam repositori')
                 ->color('success'),
             Stat::make('Mahasiswa', $studentUsers)
-                ->description('Akun student yang terdaftar')
+                ->description('Jumlah akun mahasiswa')
                 ->color('info'),
-            Stat::make('Topik Aktif', $activeTopics)
-                ->description('Kategori yang tersedia')
+            Stat::make('Topik aktif', $activeTopics)
+                ->description('Topik yang dapat dipilih')
                 ->color('primary'),
-            Stat::make('Metode Riset', $methods)
-                ->description('Variasi metode yang terdeteksi')
+            Stat::make('Metode penelitian', $methods)
+                ->description('Metode yang tercatat pada publikasi')
                 ->color('warning'),
-            Stat::make('Bookmark', $bookmarkCount)
-                ->description('Total koleksi pengguna')
+            Stat::make('Publikasi tersimpan', $bookmarkCount)
+                ->description('Jumlah publikasi yang disimpan pengguna')
                 ->color('danger'),
-            Stat::make('Views', number_format($totalViews))
-                ->description('Total kunjungan publikasi')
+            Stat::make('Tayangan', number_format($totalViews))
+                ->description('Jumlah tayangan publikasi')
                 ->color('secondary'),
             Stat::make('Unduhan', number_format($totalDownloads))
-                ->description('Total unduhan file')
+                ->description('Jumlah berkas yang diunduh')
                 ->color('gray'),
-            Stat::make('Terpopuler', $mostViewedTitle)
-                ->description('Publikasi dengan views tertinggi')
+            Stat::make('Paling banyak dilihat', $mostViewedTitle)
+                ->description('Publikasi dengan tayangan terbanyak')
                 ->color('success'),
         ];
     }

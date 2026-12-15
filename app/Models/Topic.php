@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Topic extends Model
@@ -145,47 +146,44 @@ class Topic extends Model
             return;
         }
 
-        // Gather related publication ids
-        $publicationIds = $this->publications()->pluck('publications.id')->all();
+        DB::transaction(function () use ($target): void {
+            $publicationIds = $this->publications()->pluck('publications.id')->all();
+            $added = [];
 
-        // Determine which publications will be newly attached to target
-        $added = [];
+            foreach ($publicationIds as $pubId) {
+                $publication = Publication::find($pubId);
+                if (! $publication) {
+                    continue;
+                }
 
-        foreach ($publicationIds as $pubId) {
-            $publication = Publication::find($pubId);
-            if (! $publication) continue;
+                $already = $publication->topics()->where('topics.id', $target->id)->exists();
+                if (! $already) {
+                    $publication->topics()->attach($target->id);
+                    $added[] = $pubId;
+                }
 
-            $already = $publication->topics()->where('topics.id', $target->id)->exists();
-            if (! $already) {
-                $publication->topics()->attach($target->id);
-                $added[] = $pubId;
+                $publication->topics()->detach($this->id);
             }
 
-            // Detach this topic from publication
-            $publication->topics()->detach($this->id);
-        }
+            $actorId = auth()->id();
 
-        // Determine actor
-        $actorId = auth()->id() ?? null;
+            DB::table('topic_merge_backups')->insert([
+                'source_id' => $this->id,
+                'target_id' => $target->id,
+                'publication_ids' => json_encode($publicationIds),
+                'added_publication_ids' => json_encode($added),
+                'merged_by' => $actorId,
+                'merged_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
 
-        // Store backup for potential undo, including list of added attachments and audit info
-        \DB::table('topic_merge_backups')->insert([
-            'source_id' => $this->id,
-            'target_id' => $target->id,
-            'publication_ids' => json_encode($publicationIds),
-            'added_publication_ids' => json_encode($added),
-            'merged_by' => $actorId,
-            'merged_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        // Mark this topic as merged into target and deactivate it (do not delete)
-        $this->merged_into = $target->id;
-        $this->merged_by = $actorId;
-        $this->merged_at = now();
-        $this->is_active = false;
-        $this->save();
+            $this->merged_into = $target->id;
+            $this->merged_by = $actorId;
+            $this->merged_at = now();
+            $this->is_active = false;
+            $this->save();
+        });
     }
 
     /**
@@ -193,50 +191,52 @@ class Topic extends Model
      */
     public function undoMerge(): bool
     {
-        $backup = \DB::table('topic_merge_backups')
-            ->where('source_id', $this->id)
-            ->where('undone', false)
-            ->orderByDesc('created_at')
-            ->first();
+        return DB::transaction(function (): bool {
+            $backup = DB::table('topic_merge_backups')
+                ->where('source_id', $this->id)
+                ->where('undone', false)
+                ->orderByDesc('created_at')
+                ->lockForUpdate()
+                ->first();
 
-        if (! $backup) {
-            return false;
-        }
-
-        $publicationIds = json_decode($backup->publication_ids, true) ?? [];
-        $added = json_decode($backup->added_publication_ids ?? '[]', true) ?? [];
-        $target = Topic::find($backup->target_id);
-
-        if (! $target) {
-            return false;
-        }
-
-        // Reattach publications to source and detach from target only for those that were newly added
-        foreach ($publicationIds as $pubId) {
-            $publication = Publication::find($pubId);
-            if (! $publication) continue;
-
-            // Reattach to source if missing
-            if (! $publication->topics()->where('topics.id', $this->id)->exists()) {
-                $publication->topics()->attach($this->id);
+            if (! $backup) {
+                return false;
             }
 
-            // Detach from target only if it was added by the merge
-            if (in_array($pubId, $added, true)) {
-                $publication->topics()->detach($target->id);
+            $publicationIds = json_decode($backup->publication_ids, true) ?? [];
+            $added = json_decode($backup->added_publication_ids ?? '[]', true) ?? [];
+            $target = Topic::find($backup->target_id);
+
+            if (! $target) {
+                return false;
             }
-        }
 
-        // Reactivate topic and clear merged_into and audit fields
-        $this->merged_into = null;
-        $this->merged_by = null;
-        $this->merged_at = null;
-        $this->is_active = true;
-        $this->save();
+            foreach ($publicationIds as $pubId) {
+                $publication = Publication::find($pubId);
+                if (! $publication) {
+                    continue;
+                }
 
-        // Mark backup undone
-        \DB::table('topic_merge_backups')->where('id', $backup->id)->update(['undone' => true, 'updated_at' => now()]);
+                if (! $publication->topics()->where('topics.id', $this->id)->exists()) {
+                    $publication->topics()->attach($this->id);
+                }
 
-        return true;
+                if (in_array($pubId, $added, true)) {
+                    $publication->topics()->detach($target->id);
+                }
+            }
+
+            $this->merged_into = null;
+            $this->merged_by = null;
+            $this->merged_at = null;
+            $this->is_active = true;
+            $this->save();
+
+            DB::table('topic_merge_backups')
+                ->where('id', $backup->id)
+                ->update(['undone' => true, 'updated_at' => now()]);
+
+            return true;
+        });
     }
 }

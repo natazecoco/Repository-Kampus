@@ -1,41 +1,40 @@
-<footer class="mt-16 bg-gradient-to-b from-white to-slate-50 border-t border-slate-100">
-    <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div class="grid gap-12 lg:grid-cols-[1.5fr_1fr_1fr]">
+<footer class="mt-8 border-t border-slate-100 bg-gradient-to-b from-white to-gundar-light">
+    <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+        <div class="grid gap-8 md:grid-cols-[1.5fr_1fr_1fr] md:gap-12 lg:items-center">
             <div>
-                <div class="flex items-center gap-3 mb-5">
-                    <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-gundar-primary to-[#8743ad] text-white shadow-sm">
-                        <span class="text-sm font-black uppercase tracking-wider">UG</span>
-                    </div>
-                    <h3 class="text-xl font-black text-gundar-primary tracking-tight">RepoIlmiah.</h3>
-                </div>
+                <a href="{{ route('home') }}" aria-label="Beranda Arkiva" class="mb-4 inline-flex items-center gap-3">
+                    <img src="{{ asset('images/gunadarma-logo.png') }}" alt="Logo Universitas Gunadarma" class="h-10 w-10 object-contain">
+                    <span class="text-xl font-black tracking-tight text-gundar-primary">Arkiva</span>
+                </a>
+                <p class="mb-2 text-sm font-semibold text-slate-700">Repositori Ilmiah Universitas Gunadarma</p>
                 <p class="max-w-sm text-sm leading-relaxed text-slate-500">
-                    Pusat repositori digital terintegrasi untuk mengelola dan mendistribusikan publikasi akademik, skripsi, dan riset mahasiswa Universitas Gunadarma secara sistematis.
+                    Temukan publikasi ilmiah, skripsi, dan hasil penelitian dalam satu repositori.
                 </p>
             </div>
             <div>
-                <h3 class="text-xs font-black uppercase tracking-[0.2em] text-slate-900 mb-5">Layanan Pengguna</h3>
-                <ul class="space-y-3.5 text-sm font-medium text-slate-500">
-                    <li><a href="{{ route('home') }}" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Pencarian Dokumen</a></li>
-                    <li><a href="{{ route('student.login') }}" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Portal Mahasiswa</a></li>
-                    <li><a href="{{ route('bookmarks.index') }}" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Daftar Bacaan Anda</a></li>
+                <h3 class="mb-4 text-xs font-black uppercase tracking-[0.16em] text-slate-900">Jelajahi</h3>
+                <ul class="space-y-3 text-sm font-medium text-slate-500">
+                    <li><a href="{{ route('home') }}" class="transition-colors hover:text-gundar-primary">Beranda</a></li>
+                    <li><a href="{{ route('search') }}" class="transition-colors hover:text-gundar-primary">Cari publikasi</a></li>
                 </ul>
             </div>
             <div>
-                <h3 class="text-xs font-black uppercase tracking-[0.2em] text-slate-900 mb-5">Sumber & Bantuan</h3>
-                <ul class="space-y-3.5 text-sm font-medium text-slate-500">
-                    <li><a href="#" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Panduan Unggah Mandiri</a></li>
-                    <li><a href="#" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Kebijakan Privasi</a></li>
-                    <li><a href="#" class="hover:text-gundar-primary hover:translate-x-1 transition-all inline-block">Hubungi Kami</a></li>
+                <h3 class="mb-4 text-xs font-black uppercase tracking-[0.16em] text-slate-900">Akun</h3>
+                <ul class="space-y-3 text-sm font-medium text-slate-500">
+                    @guest
+                        <li><a href="{{ route('student.login') }}" class="transition-colors hover:text-gundar-primary">Masuk mahasiswa</a></li>
+                    @endguest
+                    @auth
+                        <li><a href="{{ route('student.dashboard') }}" class="transition-colors hover:text-gundar-primary">Profil mahasiswa</a></li>
+                    @endauth
+                    <li><a href="{{ route('bookmarks.index') }}" class="transition-colors hover:text-gundar-primary">Bacaan tersimpan</a></li>
                 </ul>
             </div>
         </div>
-        <div class="mt-16 border-t border-slate-200/60 pt-8 text-center sm:text-left flex flex-col sm:flex-row justify-between items-center gap-4">
-            <p class="text-xs font-medium text-slate-400">
-                &copy; {{ date('Y') }} Universitas Gunadarma. Hak cipta dilindungi undang-undang.
+        <div class="mt-8 border-t border-slate-200/70 pt-5">
+            <p class="text-center text-xs font-medium text-slate-400 sm:text-left">
+                &copy; {{ date('Y') }} Arkiva - Universitas Gunadarma
             </p>
-            <div class="flex gap-4">
-                <span class="text-xs font-bold text-slate-300">v2.0.0</span>
-            </div>
         </div>
     </div>
 </footer>

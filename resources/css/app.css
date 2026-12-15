@@ -6,6 +6,10 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --color-gundar-primary: #5c3b64;
+    --color-gundar-accent: #8f662e;
+    --color-gundar-dark: #2b252d;
+    --color-gundar-muted: #756c77;
+    --color-gundar-light: #fbf8f2;
 }

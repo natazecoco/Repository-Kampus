@@ -13,16 +13,20 @@ class ContainerForm
         return $schema
             ->components([
                 TextInput::make('name')
+                    ->label('Nama sumber')
                     ->required()
                     ->maxLength(255),
                 Select::make('type')
+                    ->label('Jenis sumber')
                     ->options([
-                        'university' => 'University', 
-                        'journal' => 'Journal', 
-                        'publisher' => 'Publisher'
+                        'university' => 'Universitas',
+                        'journal' => 'Jurnal',
+                        'publisher' => 'Penerbit',
                     ])
                     ->required(),
                 TextInput::make('identifier')
+                    ->label('Nomor identitas')
+                    ->helperText('Isi dengan kode yang membantu mengenali sumber ini, jika ada.')
                     ->maxLength(255),
             ]);
     }

@@ -23,7 +23,11 @@ class TopicResource extends Resource
 
     protected static ?string $navigationLabel = 'Topik';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Repository';
+    protected static string|UnitEnum|null $navigationGroup = 'Pengelolaan Repositori';
+
+    protected static ?string $modelLabel = 'topik';
+
+    protected static ?string $pluralModelLabel = 'topik';
 
     protected static ?string $recordTitleAttribute = 'name';
 

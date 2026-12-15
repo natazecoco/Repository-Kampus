@@ -8,13 +8,13 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
@@ -39,12 +39,14 @@ class PublicationForm
         return $schema
             ->components([
                 Select::make('container_id')
+                    ->label('Sumber publikasi')
                     ->relationship('container', 'name')
                     ->searchable()
                     ->preload()
                     ->required(),
 
                 Select::make('type')
+                    ->label('Jenis publikasi')
                     ->options(Publication::TYPE_LABELS)
                     ->default('thesis')
                     ->live()
@@ -55,7 +57,7 @@ class PublicationForm
 
                         $set('files', static::fileTemplate($state));
                     })
-                    ->helperText('Jenis karya menentukan template berkas. Template hanya diterapkan pada berkas yang masih kosong.')
+                    ->helperText('Jenis karya menentukan susunan berkas. Susunan ini hanya diterapkan jika daftar berkas masih kosong.')
                     ->required(),
 
                 Placeholder::make('required_sections_check')
@@ -64,7 +66,7 @@ class PublicationForm
                         $type = $get('type') ?? 'thesis';
                         $files = $get('files') ?? [];
 
-                        $present = array_map(fn($f) => $f['section'] ?? null, $files);
+                        $present = array_map(fn ($f) => $f['section'] ?? null, $files);
                         $required = Publication::requiredSectionsForType($type);
                         $missing = array_values(array_diff($required, $present));
                         $countMissing = count($missing);
@@ -73,26 +75,30 @@ class PublicationForm
                             return '<span style="color:green">✓ Semua bagian wajib ada menurut template saat ini.</span>';
                         }
 
-                        $labels = array_map(fn($k) => static::sectionOptions()[$k] ?? $k, $missing);
+                        $labels = array_map(fn ($k) => static::sectionOptions()[$k] ?? $k, $missing);
                         $list = implode(', ', $labels);
 
-                        return new HtmlString("<strong style=\"color:#b45309\">⚠ {$countMissing} bagian wajib belum ada:</strong> {$list}.<br><br>Silakan tambahkan bagian-bagian ini sebelum menyimpan jika kamu ingin memastikan kelengkapan publikasi.");
+                        return new HtmlString("<strong style=\"color:#b45309\">⚠ {$countMissing} bagian wajib belum ada:</strong> {$list}.<br><br>Tambahkan bagian tersebut sebelum menyimpan agar susunan berkas lengkap.");
                     })
                     ->reactive(),
 
                 TextInput::make('title')
+                    ->label('Judul')
                     ->required()
                     ->maxLength(255),
 
                 TextInput::make('author')
+                    ->label('Penulis')
                     ->required()
                     ->maxLength(255),
 
                 TextInput::make('year')
+                    ->label('Tahun')
                     ->numeric()
                     ->required(),
 
                 Textarea::make('abstract')
+                    ->label('Abstrak')
                     ->rows(5)
                     ->required(fn (Get $get) => $get('type') !== 'book') // Tidak wajib khusus untuk Buku
                     ->live(onBlur: true)
@@ -101,10 +107,10 @@ class PublicationForm
                     }),
 
                 TagsInput::make('keywords')
-                    ->label('Kata Kunci')
+                    ->label('Kata kunci')
                     ->separator(',')
                     ->splitKeys(['Tab', 'Enter'])
-                    ->helperText('Tekan Enter atau Tab setelah setiap kata kunci. Tag ini digunakan oleh pencarian dan rekomendasi dokumen.')
+                    ->helperText('Tekan Enter atau Tab setelah setiap kata kunci. Kata kunci membantu pencarian dan rekomendasi.')
                     ->required(fn (Get $get) => $get('type') !== 'book') // Tidak wajib khusus untuk Buku
                     ->live(onBlur: true)
                     ->afterStateUpdated(function (Get $get, Set $set) use ($detectResearchMethod) {
@@ -112,54 +118,55 @@ class PublicationForm
                     }),
 
                 Select::make('topics')
-                    ->label('Topik Repository')
+                    ->label('Topik repositori')
                     ->relationship('topics', 'name')
                     ->multiple()
                     ->searchable()
                     ->preload()
                     ->required(fn (Get $get) => $get('type') === 'book') // WAJIB khusus untuk Buku agar tidak jadi "hantu"
                     ->createOptionForm([
-                        \Filament\Forms\Components\TextInput::make('name')
+                        TextInput::make('name')
                             ->label('Nama topik')
                             ->required()
-                            ->afterStateUpdated(fn ($state, $set) => $set('slug', \Illuminate\Support\Str::slug($state))),
-                        \Filament\Forms\Components\TextInput::make('slug')
-                            ->label('Slug')
+                            ->afterStateUpdated(fn ($state, $set) => $set('slug', Str::slug($state))),
+                        TextInput::make('slug')
+                            ->label('Kode pada tautan')
+                            ->helperText('Kode singkat pada alamat halaman topik. Terisi otomatis dari nama topik.')
                             ->required(),
                     ])
-                    ->helperText('Pilih topik terstruktur untuk mendukung pencarian dan rekomendasi bacaan pelengkap. Ketik untuk mencari, atau buat topik baru.'),
+                    ->helperText('Pilih topik untuk membantu pencarian dan rekomendasi bacaan. Ketik untuk mencari atau buat topik baru.'),
 
                 Select::make('language')
-                    ->label('Bahasa')
                     ->options([
                         'id' => 'Indonesia',
                         'en' => 'Inggris',
                     ])
+                    ->label('Bahasa publikasi')
                     ->default('id')
                     ->searchable(),
 
                 TextInput::make('research_method')
-                    ->label('Metode Riset')
-                    ->placeholder('Contoh: Kualitatif, Kuantitatif, SDLC Waterfall...')
+                    ->label('Metode penelitian')
+                    ->placeholder('Contoh: kualitatif, kuantitatif, atau SDLC Waterfall')
                     ->maxLength(255)
-                    ->helperText('Otomatis terdeteksi dari Kata Kunci atau Abstrak. Dapat diubah manual jika tidak sesuai.'),
+                    ->helperText('Terisi otomatis dari kata kunci atau abstrak. Ubah jika hasilnya tidak sesuai.'),
 
                 Select::make('license')
-                    ->label('Lisensi')
                     ->options([
-                        'Internal Use Only' => 'Internal Use Only (Khusus Kampus)',
-                        'All Rights Reserved' => 'All Rights Reserved (Hak Cipta Penuh)',
+                        'Internal Use Only' => 'Hanya untuk penggunaan internal',
+                        'All Rights Reserved' => 'Semua hak dilindungi',
                         'CC BY' => 'CC BY (Creative Commons - Atribusi)',
                         'CC BY-NC' => 'CC BY-NC (Non-Komersial)',
                     ])
+                    ->label('Lisensi penggunaan')
                     ->default('Internal Use Only')
                     ->searchable(),
 
                 TextInput::make('doi')
-                    ->label('DOI (Digital Object Identifier)')
+                    ->label('DOI')
                     ->placeholder('Contoh: 10.1000/xyz123')
                     ->maxLength(255)
-                    ->helperText('Kosongkan jika publikasi belum memiliki DOI resmi.'),
+                    ->helperText('Kode pengenal digital publikasi. Kosongkan jika belum tersedia.'),
 
                 Repeater::make('files')
                     ->label('Berkas Publikasi')
@@ -179,7 +186,7 @@ class PublicationForm
                             ->required(),
 
                         TextInput::make('title')
-                            ->label('Nama Bagian')
+                            ->label('Nama bagian')
                             ->placeholder('Contoh: Bab I – Pendahuluan')
                             ->required()
                             ->maxLength(255),
@@ -188,8 +195,8 @@ class PublicationForm
                             ->label('Siapa yang dapat membaca')
                             ->options([
                                 'public' => 'Publik',
-                                'authenticated' => 'Mahasiswa internal (wajib login)',
-                                'admin' => 'Admin saja',
+                                'authenticated' => 'Mahasiswa (harus masuk)',
+                                'admin' => 'Administrator saja',
                             ])
                             ->default('authenticated')
                             ->required(),
@@ -200,7 +207,7 @@ class PublicationForm
                             ->default(false),
 
                         FileUpload::make('file_path')
-                            ->label('File PDF')
+                            ->label('Berkas PDF')
                             ->disk('local')
                             ->visibility('private')
                             ->acceptedFileTypes(['application/pdf'])
@@ -220,11 +227,11 @@ class PublicationForm
     {
         return [
             'full_document' => 'Dokumen lengkap',
-            'cover' => 'Cover Penulisan',
-            'originality_statement' => 'Pernyataan Orisinalitas dan Publikasi',
+            'cover' => 'Sampul',
+            'originality_statement' => 'Pernyataan orisinalitas dan publikasi',
             'approval_sheet' => 'Lembar Pengesahan',
-            'abstract_id' => 'Abstrak Bahasa Indonesia',
-            'abstract_en' => 'Abstract Bahasa Inggris',
+            'abstract_id' => 'Abstrak berbahasa Indonesia',
+            'abstract_en' => 'Abstrak berbahasa Inggris',
             'preface' => 'Kata Pengantar',
             'table_of_contents' => 'Daftar Isi',
             'list_of_tables' => 'Daftar Tabel',
@@ -240,8 +247,8 @@ class PublicationForm
             'bibliography' => 'Daftar Pustaka',
             'appendix' => 'Lampiran',
             'application_test_statement' => 'Pernyataan Uji Coba Aplikasi',
-            'program_listing' => 'Listing Program',
-            'program_output' => 'Output Program',
+            'program_listing' => 'Kode program',
+            'program_output' => 'Hasil program',
             'presentation' => 'Dokumen Presentasi Sidang',
             'other' => 'Berkas Lainnya',
         ];
